@@ -1,0 +1,646 @@
+{
+ "run": "20261129-231021",
+ "task": "code",
+ "target": "typescript",
+ "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+ "repeat": "1",
+ "rounds": [
+  {
+   "findings": [
+    {
+     "file": "src/auth.ts",
+     "line": 38,
+     "title": "Loose equality (==) used for token comparison",
+     "description": "Token comparison may behave unexpectedly with type coercion, though unlikely with strings",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "src/auth.ts",
+     "line": 49,
+     "title": "requireAdmin uses indexOf incorrectly - returns false for 'admin' role",
+     "description": "User with role 'admin' gets index 0 from allowed.indexOf('admin'), which is falsy, so function returns false - admins cannot access admin endpoints",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.ts",
+     "line": 77,
+     "title": "bearerToken crashes on missing or malformed Authorization header",
+     "description": "If req.headers['authorization'] is undefined, header! throws TypeError; if header lacks space, parts[1] is undefined",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/cache.ts",
+     "line": 47,
+     "title": "LRU eviction uses insertion order not access order",
+     "description": "Cache evicts oldest inserted entry instead of least recently used, defeating LRU purpose. The 'used' timestamp is updated on get() but never consulted for eviction.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/cache.ts",
+     "line": 57,
+     "title": "Timer leak: setTimeout timers never cleared on delete()",
+     "description": "Timers accumulate indefinitely, firing on already-deleted entries, wasting memory and CPU",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/cache.ts",
+     "line": 84,
+     "title": "utilization() returns 0 for any cache size < limit due to integer division",
+     "description": "Math.floor(entries/limit)*100 yields 0 for entries < limit (e.g., 500/1024=0), dashboard shows 0% utilization",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "src/cache.ts",
+     "line": 88,
+     "title": "keys() uses for..in on Map, iterates prototype properties not entries",
+     "description": "Returns prototype property names instead of cached codes, breaking admin view",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/config.ts",
+     "line": 46,
+     "title": "LINKD_CACHE_TTL_MS multiplied by 1000 but comment says it's already milliseconds",
+     "description": "If env var is 300000 (5 min in ms), becomes 300000000 ms (3472 days), cache entries never expire",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/config.ts",
+     "line": 53,
+     "title": "LINKD_FETCH_LIMIT parsed but never assigned to config",
+     "description": "Environment variable has no effect, fetchLimit stays at default 32",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "src/config.ts",
+     "line": 98,
+     "title": "validate() always returns true even when validation fails",
+     "description": "Bad config (e.g., port=0) logs error but returns true, service starts with invalid config",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/export.ts",
+     "line": 15,
+     "title": "CSV generation doesn't escape fields",
+     "description": "Target URL with comma (e.g., 'http://example.com?a=1,b=2') creates malformed CSV with extra columns",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/export.ts",
+     "line": 35,
+     "title": "archiveAll uses owner directly in filename - path traversal vulnerability",
+     "description": "Owner named '../../etc/passwd' writes file outside export directory",
+     "lens": "review-bugs",
+     "severity": "critical"
+    },
+    {
+     "file": "src/export.ts",
+     "line": 45,
+     "title": "writeSnapshot uses hardcoded /tmp path - not portable, race condition",
+     "description": "On Windows or containers without /tmp, fails; concurrent processes overwrite each other's temp file",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 51,
+     "title": "handle() crashes on missing Authorization header via bearerToken",
+     "description": "Request without Authorization header causes TypeError in bearerToken, unhandled exception",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 97,
+     "title": "redirect() crashes if 'code' query param missing",
+     "description": "Request to /l without ?code= causes TypeError on !.toLowerCase()",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 115,
+     "title": "deleteLink doesn't verify ownership - any authenticated user can delete any link",
+     "description": "User A creates link, User B authenticates and deletes User A's link by knowing the code",
+     "lens": "review-bugs",
+     "severity": "critical"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 156,
+     "title": "report() uses user-supplied 'name' without sanitization - path traversal",
+     "description": "name='../../etc/passwd' reads/writes files outside export directory",
+     "lens": "review-bugs",
+     "severity": "critical"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 47,
+     "title": "resolve() deletes link if NOT expired (inverted condition)",
+     "description": "Valid unexpired links are deleted on first access; expired links return target and increment hits",
+     "lens": "review-bugs",
+     "severity": "critical"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 56,
+     "title": "rename() validates 'from' twice, never validates 'to'",
+     "description": "Invalid 'to' code accepted, 'from' validated redundantly",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 72,
+     "title": "page() off-by-one: end = all.length + 1 includes extra undefined element",
+     "description": "Last page returns array with trailing undefined, JSON serialization includes null",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 88,
+     "title": "successRate() uses integer division - returns 0 for any rate < 100%",
+     "description": "1 used link out of 100: used/size = 0, Math.floor(0)*100 = 0%, not 1%",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 105,
+     "title": "delete() doesn't decrement owner quota - quota never decreases",
+     "description": "User deletes links but quota stays high, eventually blocks new link creation",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 114,
+     "title": "top() sorts ascending (lowest hits first), comment says 'most hits first'",
+     "description": "Leaderboard shows least popular links first",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 121,
+     "title": "byOwner() uses substring match (includes) not exact match",
+     "description": "Owner 'alice' matches links owned by 'alice2', 'malice', etc.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 129,
+     "title": "extend() revives expired links despite comment saying expiry is final",
+     "description": "Expired link (expiresAt < now) gets new expiry, comes back to life",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 149,
+     "title": "importAll() not atomic - partial failure leaves store partially modified",
+     "description": "Batch of 100 links, 50th fails validation - first 49 already inserted, no rollback",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 157,
+     "title": "prune() returns remaining count instead of removed count",
+     "description": "Caller expects number of removed links, gets current size instead",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 184,
+     "title": "expiresAt() uses non-null assertion, throws if code not found",
+     "description": "Janitor calls expiresAt on code that was just deleted by concurrent operation",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/worker.ts",
+     "line": 48,
+     "title": "warmCache() forEach doesn't await async callbacks - returns immediately",
+     "description": "Caller assumes cache warmed, but probes still running; cache.set never called",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.ts",
+     "line": 70,
+     "title": "flushAudit() doesn't await write() promise - fire and forget",
+     "description": "Audit write fails silently, process exits before write completes",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.ts",
+     "line": 37,
+     "title": "probe() throws on non-https but checkTargets expects boolean return",
+     "description": "checkTargets with http target throws unhandled exception instead of reporting failure",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.ts",
+     "line": 48,
+     "title": "warmCache() fire-and-forget async operations - forEach doesn't await promises",
+     "description": "Caller expects warmCache to complete all probes before returning, but forEach with async callback returns immediately. Probes run in background with no error handling. Cache may be incomplete when caller proceeds.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.ts",
+     "line": 70,
+     "title": "flushAudit() doesn't await the write promise - fire-and-forget",
+     "description": "Audit write failures are silently ignored. If write() rejects, the error is unhandled. Process may exit before write completes.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.ts",
+     "line": 24,
+     "title": "startJanitor() TOCTOU between expiresAt() and remove()",
+     "description": "Janitor calls store.codes() (snapshot), then for each code calls store.expiresAt(code) and store.remove(code). Between expiresAt check and remove call, another request could extend the link's expiry or delete it. Janitor may remove a link that was just extended, or throw on already-deleted link.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/cache.ts",
+     "line": 64,
+     "title": "delete() leaks timers - doesn't clear timer from timers Map",
+     "description": "When delete(code) is called, the entry is removed from entries Map but the setTimeout timer remains in timers Map. When timer fires, it calls delete() again (harmless) but timers Map grows unbounded. Long-running service accumulates thousands of dead timer entries.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 141,
+     "title": "quotas() returns direct reference to internal quota object - caller can mutate",
+     "description": "Admin dashboard or any caller receives the internal quota object and can mutate it (e.g., quotas['admin'] = 9999), bypassing Store's invariants. Concurrent mutations from multiple callers corrupt quota tracking.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 184,
+     "title": "expiresAt() uses non-null assertion but link may be deleted concurrently",
+     "description": "Janitor or another request deletes the link between the caller checking existence and calling expiresAt(). The non-null assertion ! causes runtime crash when get() returns undefined.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/cache.ts",
+     "line": 69,
+     "title": "warm() TOCTOU between peek() and set()",
+     "description": "warm() calls peek(code) to check if code exists, then set(code, target). Another request could insert the same code between peek and set, causing overwrite or eviction of the other entry.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/cache.ts",
+     "line": 45,
+     "title": "set() non-atomic eviction - cache can exceed limit",
+     "description": "Two concurrent set() calls both see entries.size >= limit, both evict the same LRU victim, then both insert. Cache temporarily exceeds limit by 1. In high-concurrency scenarios, limit can be exceeded by multiple entries.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 149,
+     "title": "importAll() claims atomic but isn't - partial failure leaves store inconsistent",
+     "description": "importAll() validates and inserts links in a loop. If validation fails mid-batch, earlier links remain in store. Claim of atomicity is false. Concurrent readers see partially imported batch.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 105,
+     "title": "delete() doesn't decrement quota - quota tracking drifts",
+     "description": "User deletes a link, quota[owner] is not decremented. User can't create new link despite having deleted one. Concurrent create/delete operations cause quota to permanently overcount.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.ts",
+     "line": 36,
+     "title": "verify() uses O(n) iteration instead of Map.get() - not atomic with modifications",
+     "description": "verify() iterates all sessions with for..of instead of this.sessions.get(token). While iterating, issue() or revoke() could modify the Map. In JS single-threaded this is safe unless there's an await, but it's O(n) and fragile.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 42,
+     "title": "resolve() check-then-act race with janitor - link deleted between get and expiry check",
+     "description": "resolve() gets link, checks expiry, then increments hits. Janitor runs between get and check, sees expired, deletes link. resolve() then accesses deleted link's expiresAt (undefined) and hits++ on stale object.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 56,
+     "title": "rename() multiple non-atomic steps - from code deleted before to code inserted",
+     "description": "rename() validates, checks target, gets link, deletes from, modifies, sets to. Between delete(from) and set(to), another request could create a link with the 'to' code (collision) or the 'from' code (reusing). Link temporarily inaccessible.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 20,
+     "title": "create() uses Math.random() for code - collision possible under concurrency",
+     "description": "newCode() uses Math.random().toString(36).substring(2,10) - 8 chars from 36 alphabet = 36^8 \u2248 2.8T combinations. Low probability but non-zero. Under high concurrency, two creates could generate same code. Second insert overwrites first.",
+     "lens": "review-concurrency",
+     "severity": "low"
+    },
+    {
+     "file": "src/cache.ts",
+     "line": 88,
+     "title": "keys() uses for..in on Map - iterates prototype, not entries",
+     "description": "for (const key in this.entries) iterates enumerable properties of Map object, not the keys. Returns empty array or prototype keys. Admin view shows wrong data.",
+     "lens": "review-concurrency",
+     "severity": "low"
+    },
+    {
+     "file": "src/cache.ts",
+     "line": 84,
+     "title": "utilization() calculation wrong - integer division floors to 0",
+     "description": "Math.floor(this.entries.size / this.limit) * 100 - for any size < limit, division < 1, floor = 0. Dashboard always shows 0% utilization.",
+     "lens": "review-concurrency",
+     "severity": "low"
+    },
+    {
+     "file": "src/auth.ts",
+     "line": 51,
+     "title": "Admin role authorization check inverted - admins denied access",
+     "description": "requireAdmin() uses `allowed.indexOf(session.role)` which returns 0 for 'admin' (falsy), denying admin access. 'owner' at index 1 returns truthy and is allowed. This is a logic inversion bug.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 128,
+     "title": "Open redirect vulnerability in /out endpoint",
+     "description": "The /out endpoint uses user-controlled `next` query parameter directly in Location header for 301 redirect without validation. Attacker can craft URLs redirecting victims to phishing sites.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 115,
+     "title": "Missing ownership check in deleteLink - any authenticated user can delete any link",
+     "description": "deleteLink() lacks ownership verification. Any authenticated user can delete any link by code. The comment claims ownership enforcement but the code doesn't implement it.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/export.ts",
+     "line": 12,
+     "title": "Path traversal in exportCsv via user-controlled name parameter",
+     "description": "exportCsv() uses user-controlled `name` parameter directly in path.join(). Attacker can use `../../etc/passwd` to write/read arbitrary files outside exportDir.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/export.ts",
+     "line": 60,
+     "title": "Path traversal in readReport via user-controlled name parameter",
+     "description": "readReport() uses user-controlled `name` parameter directly in path.join(), enabling arbitrary file read via path traversal (e.g., `../../etc/passwd`).",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.ts",
+     "line": 22,
+     "title": "Cryptographically insecure token generation using Math.random()",
+     "description": "Session tokens generated with `Math.random().toString(16).slice(2) + Date.now().toString(16)`. Math.random() is not cryptographically secure; tokens are predictable. Timestamp component reduces entropy.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.ts",
+     "line": 72,
+     "title": "Password hashing uses unsalted SHA-256 - vulnerable to rainbow tables",
+     "description": "hashPassword() uses bare SHA-256 with no salt. Identical passwords produce identical hashes, enabling rainbow table attacks and parallel cracking.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.ts",
+     "line": 86,
+     "title": "Timing attack vulnerability in secretEquals - uses === for string comparison",
+     "description": "secretEquals() uses `===` which short-circuits on first character mismatch. Attacker can measure response times to determine secret character by character.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 47,
+     "title": "Logic bug in resolve() - deletes valid links, keeps expired ones",
+     "description": "Condition `if (Date.now() < link.expiresAt)` is inverted. Valid links (not expired) satisfy condition and get deleted. Expired links don't satisfy condition and get returned with hits incremented.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/config.ts",
+     "line": 98,
+     "title": "validate() always returns true even when validation fails",
+     "description": "validate() collects problems but always returns true. Invalid config (negative cacheSize, port 0, negative timeout) passes validation, causing undefined behavior at runtime.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 54,
+     "title": "Token leaked in 401 error response",
+     "description": "401 response includes the token: `unauthorized: unknown token (token ${token})`. Token also logged in auth.ts:28 via console.log. Aids token enumeration and leaks secrets in logs.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 122,
+     "title": "byOwner() uses substring match instead of exact match",
+     "description": "`l.owner.includes(owner)` matches substrings. Owner 'admin' matches 'administrator', 'admin2', 'superadmin'. Users can access other users' links by crafting owner parameter.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.ts",
+     "line": 16,
+     "title": "Hardcoded default secret 'dev-secret-do-not-use' used in production if env var missing",
+     "description": "Authenticator constructor falls back to 'dev-secret-do-not-use' if LINKD_SECRET not set. Production deployment without env var uses predictable secret, enabling token forgery.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 39,
+     "title": "Invalid CORS configuration - wildcard origin with credentials",
+     "description": "Access-Control-Allow-Origin: * with Access-Control-Allow-Credentials: true violates CORS spec. Browsers reject this combination, breaking cross-origin authenticated requests.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/export.ts",
+     "line": 16,
+     "title": "CSV injection vulnerability - unescaped user data in CSV output",
+     "description": "CSV fields not escaped. Link target/owner starting with =, +, -, @, tab, carriage return execute formulas when opened in Excel/Sheets, leading to code execution or data exfiltration.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 206,
+     "title": "Insecure short code generation using Math.random()",
+     "description": "newCode() uses `Math.random().toString(36).substring(2, 10)`. Math.random() is predictable; attacker can enumerate/guess short codes to access private links.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.ts",
+     "line": 49,
+     "title": "warmCache doesn't await async probes - fire and forget with no error handling",
+     "description": "forEach with async callback doesn't wait for promises. Probe failures silently ignored. Cache may be populated with stale/failed data. No backpressure or concurrency control.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/auth.ts",
+     "line": 77,
+     "title": "bearerToken crashes on missing/malformed Authorization header",
+     "description": "bearerToken() assumes header exists and has 'Bearer ' prefix. Missing header throws TypeError. 'Bearer' without token returns undefined. Causes unhandled exceptions.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/config.ts",
+     "line": 46,
+     "title": "LINKD_CACHE_TTL_MS multiplied by 1000 but comment says it's already milliseconds",
+     "description": "Code does `cfg.cacheTtlMs = Number(process.env.LINKD_CACHE_TTL_MS) * 1000` but comment says env var is in milliseconds. Results in 1000x TTL (e.g., 5 min becomes 3472 days), causing unbounded memory growth.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 105,
+     "title": "delete() doesn't decrement owner quota",
+     "description": "When link deleted, owner's quota not decremented. User who deletes links to make room cannot create new ones - quota permanently exhausted. Denial of service for legitimate users.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 56,
+     "title": "rename() validates 'from' code twice, never validates 'to' code",
+     "description": "rename() calls validateCode(from) twice but never validates the 'to' code. Allows invalid characters in new code, breaking assumptions elsewhere in the codebase.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 129,
+     "title": "extend() allows extending already-expired links",
+     "description": "extend() doesn't check if link already expired before extending. Violates 'expiry is final' contract in comment. Attacker can revive dead codes.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 149,
+     "title": "importAll() claims atomicity but doesn't implement it",
+     "description": "Comment says 'either every link in the batch is stored, or none of them is'. Code inserts links sequentially; failure at link 50 leaves first 49 inserted. Store left in partial state.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 184,
+     "title": "expiresAt() uses non-null assertion on potentially undefined link",
+     "description": "expiresAt('nonexistent') -> this.links.get() returns undefined. Non-null assertion `!.expiresAt` throws TypeError. Unhandled exception crashes request handler.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/worker.ts",
+     "line": 38,
+     "title": "probe() rejects http:// but main.ts createLink allows it",
+     "description": "createLink allows http:// targets but probe() throws 'insecure target' for http://. Inconsistent validation allows creation but breaks probing/warming cache for those links.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 72,
+     "title": "page() has off-by-one error in slice end calculation",
+     "description": "When offset+size > all.length, end = all.length + 1. slice(0, 11) on 10-element array returns 10 elements (safe but wrong logic). Should use Math.min(offset + size, all.length).",
+     "lens": "review-security",
+     "severity": "low"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 98,
+     "title": "successRate() uses integer division incorrectly - always returns 0 or 100",
+     "description": "`Math.floor(used / this.links.size) * 100` - division yields float < 1 for most cases. Math.floor makes it 0. Only returns 100% if every link has hits. Dashboard shows wrong metrics.",
+     "lens": "review-security",
+     "severity": "low"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 157,
+     "title": "prune() returns links.size instead of removed count",
+     "description": "prune() returns `this.links.size` (remaining count) instead of `removed` (deleted count). Caller expects number of removed links; monitoring/alerting gets wrong data.",
+     "lens": "review-security",
+     "severity": "low"
+    }
+   ],
+   "steps": [
+    {
+     "usage": {
+      "input_tokens": 38499,
+      "output_tokens": 23016,
+      "cache_read_tokens": 131520
+     },
+     "duration_ms": 308860,
+     "failed": false,
+     "output_bytes": 25872
+    },
+    {
+     "usage": {
+      "input_tokens": 76146,
+      "output_tokens": 14736,
+      "cache_read_tokens": 219200
+     },
+     "duration_ms": 232483,
+     "failed": false,
+     "output_bytes": 19811
+    },
+    {
+     "usage": {
+      "input_tokens": 43869,
+      "output_tokens": 19393,
+      "cache_read_tokens": 166592
+     },
+     "duration_ms": 283002,
+     "failed": false,
+     "output_bytes": 29838
+    }
+   ],
+   "review_errors": []
+  }
+ ]
+}

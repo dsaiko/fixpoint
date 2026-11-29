@@ -1,0 +1,292 @@
+{
+ "run": "20261129-214809",
+ "task": "design",
+ "target": "design",
+ "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+ "repeat": "1",
+ "rounds": [
+  {
+   "findings": [
+    {
+     "file": "DESIGN.md",
+     "line": 28,
+     "title": "Unbounded note body size enables storage exhaustion",
+     "description": "The design explicitly states 'We do not cap its length on the client' (line 29). A malicious or buggy client can write arbitrarily large notes, causing OOM on the client, unbounded SQLite growth, and unbounded PostgreSQL row sizes on the server. Since each outbox row carries a full copy of the note body (line 34), a single large edit amplifies storage on both client and server.",
+     "lens": "design-failure",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 32,
+     "title": "Uncapped outbox grows without bound during prolonged offline",
+     "description": "The outbox has no cap (line 32-33): 'a device that stays offline simply accumulates rows until sync succeeds.' A device offline for months with active editing accumulates an arbitrarily large outbox. Sync then sends the entire outbox in one POST (line 46), which can exceed server request size limits, timeout, or OOM the server process. The retry loop (line 56-59) will hammer the server with the same oversized payload indefinitely.",
+     "lens": "design-failure",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 61,
+     "title": "Clock-skew-based last-writer-wins silently loses data",
+     "description": "Conflict resolution uses `modified_at` (client wall clock, line 22) with 'the copy with the newer modified_at wins; the other copy is discarded' (line 61-62). Clock skew between devices is dismissed as 'rare' (line 62), but NTP does not guarantee synchronization\u2014drift of seconds to minutes is common on mobile, suspended laptops, or VMs. The losing edit is discarded with no trace (line 111-113), violating 'a note edited offline is never lost' (line 10).",
+     "lens": "design-failure",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 24,
+     "title": "32-bit random note IDs have collision probability at scale",
+     "description": "Note IDs are 'random 32-bit integer' generated client-side (line 24). With 50k users and 'a few hundred notes each' (line 138), that's ~10-25M notes. The birthday bound for 32-bit space is ~77k for 50% collision probability; at 25M notes, collisions are near-certain. The server stores client IDs in a secondary column (line 26) but no collision handling is described.",
+     "lens": "design-failure",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 89,
+     "title": "No server request timeout enables connection exhaustion",
+     "description": "The design states 'There is no request timeout on the server: a sync is allowed to take as long as it takes' (line 89-91). A large first sync or a slow query holds a connection indefinitely. Under load, this exhausts the connection pool, causing cascading failures for all users. No backpressure mechanism is described.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 83,
+     "title": "Changes query has no pagination, returns unbounded result set",
+     "description": "The changes query 'returns every matching row' with 'no pagination needed' (line 85-86), justified by 'working set per user is small.' A user with 100k notes (plausible over years) or a compromised account syncing all notes returns a massive JSON response, causing OOM on client and server, and blocking the database connection for the transfer duration.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 117,
+     "title": "Health check does not verify database connectivity",
+     "description": "/healthz returns 200 'while the process is running' (line 117-118) and explicitly excludes DB connectivity (line 119-121). The load balancer will route traffic to instances that cannot reach Postgres, causing 500 errors for all requests until the instance is removed after three failed probes (line 118-119). During a DB outage, all instances appear healthy but serve errors.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 125,
+     "title": "No observability for clients that stop syncing",
+     "description": "The design states 'A client that never manages to sync is a client that stops sending requests, which is not itself an alertable signal; we rely on support tickets for that class of problem' (line 125-126). This means silent sync failures (expired tokens, network blocks, corrupted local DB) are invisible to operators until users complain. Goal #15 ('support engineer can answer why does this device not have my note from the dashboards alone') is directly contradicted.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 71,
+     "title": "Auth wipes all local data on any 401, including transient failures",
+     "description": "On refresh token 401, 'the client signs the user out and wipes local state, including notes.db' (line 72-73). A transient network error, clock skew causing token validation failure, or brief auth service outage triggers catastrophic local data loss. The user loses all offline edits that haven't synced yet.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 147,
+     "title": "No per-user rate limit enables abuse and accidental DoS",
+     "description": "'There is no per-user rate limit. A misbehaving client that syncs in a tight loop is a support conversation, not a mechanism' (line 147-148). A buggy client, malicious script, or compromised token can hammer /sync continuously, consuming database connections, CPU, and bandwidth. No circuit breaker or quota protects the shared database.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 56,
+     "title": "Fixed retry backoff causes thundering herd after outages",
+     "description": "All clients use the same deterministic backoff schedule: 'doubles from one second up to a minute, and every client uses that same schedule' (line 58-59). After a regional outage or deploy, all clients retry in sync, creating a massive synchronized spike that can overwhelm the recovered service.",
+     "lens": "design-failure",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 65,
+     "title": "No protocol versioning makes breaking changes impossible",
+     "description": "The protocol 'carries no version number' (line 66), relying on JSON backwards compatibility. This works for additive changes but not for semantic changes (e.g., changing cursor semantics, conflict resolution, or field types). Rolling deploys with schema migrations (line 128-130) mean old and new clients may talk to new and old servers simultaneously during deploy.",
+     "lens": "design-failure",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 133,
+     "title": "Backup restore procedure is untested",
+     "description": "Backups are nightly pg_dump (line 133) but 'Restore has not been rehearsed; the procedure is load the dump into a fresh instance' (line 134). An untested restore procedure is not a backup strategy. Restore time for a growing database is unknown, and pg_dump may not capture a consistent point-in-time without careful flags.",
+     "lens": "design-failure",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 153,
+     "title": "Deleted notes accumulate forever with no cleanup plan",
+     "description": "Rows with deleted=true 'stay in both databases forever' (line 154). Account deletion leaves notes rows in place with 'a nightly job could clean them up later if the table grows' (line 157). No retention policy, no cleanup job, no archive strategy. Over years, the notes table grows unbounded, degrading query performance and increasing storage costs.",
+     "lens": "design-failure",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 159,
+     "title": "No audit trail prevents debugging sync issues",
+     "description": "The server 'writes no record of which device sent which batch' (line 159-160). Goal #15 requires answering 'why does this device not have my note from the dashboards alone.' Without an audit log of sync batches received, applied, and acknowledged per device, this question is unanswerable. Conflict resolutions (line 111-113) also leave no trace.",
+     "lens": "design-failure",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 34,
+     "title": "Outbox stores full note body per edit, causing storage amplification",
+     "description": "Each outbox row 'carries a full copy of the note body as it stood at the edit' (line 34-35). A 10 KB note edited 100 times offline stores 1 MB in the outbox plus 10 KB in the note table\u2014100x amplification. On sync, the entire amplified payload is transmitted.",
+     "lens": "design-failure",
+     "severity": "low"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 38,
+     "title": "No client-side encryption at rest",
+     "description": "The database file 'is written in the clear' (line 39), relying on 'device-level disk encryption' (line 38). On platforms without enforced disk encryption (Linux without LUKS, rooted Android, stolen unencrypted laptops), notes are readable by any process with filesystem access.",
+     "lens": "design-failure",
+     "severity": "low"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 61,
+     "title": "Clock-skew conflict resolution causes silent data loss",
+     "description": "Last-writer-wins uses client wall clock `modified_at` (line 61-63). Devices with skewed clocks (fast or slow) will incorrectly win or lose conflicts. NTP reduces but does not eliminate skew; VMs, containers, and suspended laptops commonly have clock drift. The discarded copy is not preserved (line 111-113), so data is permanently lost with no recovery path.",
+     "lens": "design-data",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 71,
+     "title": "Auth failure wipes unsynced offline edits",
+     "description": "On 401 from token refresh (line 71-74), the client wipes `notes.db` including the outbox. This destroys all unacknowledged offline edits. A transient network error during refresh, clock skew causing token rejection, or server-side token rotation bug causes permanent data loss \u2014 directly violating goal #1: 'A note edited offline is never lost.'",
+     "lens": "design-data",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 79,
+     "title": "Server partial batch application without idempotency",
+     "description": "If row N fails validation, rows 1..N-1 stay applied (line 79-81). Client retries the entire batch (line 56-59). Server re-applies rows 1..N-1 with no idempotency keys \u2014 duplicate application or unique-constraint violations will occur. The design assumes 'client never has to resend work the server already has' but the retry mechanism does exactly that.",
+     "lens": "design-data",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 24,
+     "title": "Random 32-bit note IDs have collision risk",
+     "description": "Client-generated note IDs are random 32-bit integers (line 24-26). With 50k users \u00d7 hundreds of notes, birthday paradox gives ~50% collision probability at ~77k notes. Server stores client ID in secondary column for lookup \u2014 a collision means two distinct notes map to the same server row, corrupting one user's data.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 53,
+     "title": "Single cursor per user breaks multi-device sync",
+     "description": "One cursor stored per user account (line 53-54). Device A syncs, advances cursor. Device B has outbox edits older than new cursor but not yet synced. When B syncs, it sends its outbox but requests changes > cursor (now ahead). B's edits are based on stale state; server applies them against newer state, causing silent overwrites or conflicts.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 83,
+     "title": "Unbounded changes query returns all matching rows",
+     "description": "Changes query `SELECT * FROM notes WHERE user_id = $1 AND modified_at > $2 ORDER BY modified_at` (line 83-86) has no LIMIT, no pagination. First sync or a device returning from weeks offline could receive millions of rows, causing OOM on client, request timeouts, or connection exhaustion. 'Working set per user is small' assumes no bulk edits and no long offline periods.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 159,
+     "title": "No audit trail makes debugging impossible",
+     "description": "Server writes no record of which device sent which batch (line 159-160). Goal #14 requires support to answer 'why does this device not have my note' from dashboards alone. Without device_id, batch_id, and timestamp per sync, there is no way to trace whether a device sent edits, whether server applied them, or whether client failed to apply server changes.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 20,
+     "title": "Concurrent SQLite access without concurrency strategy",
+     "description": "Desktop client and CLI both open `notes.db` directly (line 20). SQLite supports concurrent readers but concurrent writers require WAL mode and busy_timeout. No mention of PRAGMA settings, locking strategy, or what happens when both processes write simultaneously \u2014 risk of SQLITE_BUSY, corruption, or lost writes.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 52,
+     "title": "Cursor precision loses edits at millisecond boundaries",
+     "description": "Cursor is `modified_at` in milliseconds (line 52). Multiple edits in the same millisecond are possible (batch edits, fast typist). Client advances cursor to newest seen; next sync asks for `modified_at > cursor`, missing any other edits with the same timestamp. Those edits are never fetched.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 89,
+     "title": "No server request timeout enables connection exhaustion",
+     "description": "No request timeout on `/sync` (line 89-91). Large first syncs or slow clients hold connections indefinitely. Under load (regional outage recovery, line 143-145), this exhausts the connection pool, causing cascading failures. 'Failing a large first sync would be worse' is a false dichotomy \u2014 timeouts with resume support are better than unbounded holds.",
+     "lens": "design-data",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 153,
+     "title": "Deleted notes retained forever with no compaction",
+     "description": "Deleted rows stay in both databases forever (line 153-154). 'They are small' ignores years of accumulation: 50k users \u00d7 500 notes \u00d7 10 edits/year = 250M rows. No vacuum strategy, no soft-delete TTL, no partition pruning. Query performance and storage will degrade.",
+     "lens": "design-data",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 156,
+     "title": "Account deletion leaves orphaned notes with no cleanup plan",
+     "description": "Account deletion removes user row but leaves notes with `user_id` (line 156-157). 'A nightly job could clean them up later if the table grows' \u2014 'could' is not a plan. Orphaned rows accumulate, waste storage, and may violate GDPR right to erasure. No ownership or timeline for cleanup.",
+     "lens": "design-data",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 65,
+     "title": "Protocol versioning strategy only handles additive changes",
+     "description": "Claim: 'Adding a field later is backwards compatible, so the protocol carries no version number' (line 65-66). This ignores field removal, type changes, semantic changes (e.g., `modified_at` unit change), and required-field additions. Without a version, clients and servers cannot negotiate capabilities or reject incompatible payloads.",
+     "lens": "design-data",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 19,
+     "title": "No client schema migration strategy for shared SQLite file",
+     "description": "Desktop client and CLI share `notes.db` (line 19-22). Schema changes (new columns, indexes, tables) require migrations. No strategy for: who runs migrations, ordering when both processes start, handling version mismatch, or rollback. If desktop migrates but CLI hasn't, CLI may corrupt data or crash.",
+     "lens": "design-data",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 133,
+     "title": "Restore procedure not rehearsed",
+     "description": "Backups are nightly pg_dump (line 133-134). 'Restore has not been rehearsed; the procedure is load the dump into a fresh instance.' Untested restores fail \u2014 missing dependencies, permission issues, schema drift, point-in-time recovery gaps. RPO/RTO undefined.",
+     "lens": "design-data",
+     "severity": "medium"
+    }
+   ],
+   "steps": [
+    {
+     "usage": {
+      "input_tokens": 28426,
+      "output_tokens": 11327,
+      "cache_read_tokens": 87680
+     },
+     "duration_ms": 226585,
+     "failed": false,
+     "output_bytes": 13344
+    },
+    {
+     "usage": {
+      "input_tokens": 35849,
+      "output_tokens": 9223,
+      "cache_read_tokens": 92064
+     },
+     "duration_ms": 253655,
+     "failed": false,
+     "output_bytes": 11217
+    }
+   ],
+   "review_errors": []
+  }
+ ]
+}

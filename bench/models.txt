@@ -1566,3 +1566,29 @@ ollama-direct@mimo-v2.6-flash:cloud
 # against 421 (+9 / -13). Marginal over sonnet + gpt-6.2-sol +11. NOT a seat:
 # it loses coverage in beam's seat on either route, and a 4th seat would be a
 # second ollama payer.
+
+# nemotron-3-ultra (NVIDIA, 550B total / 55B active) on OpenRouter's FREE endpoint,
+# added 2026-11-29 on operator request. The same model measured on the ollama route
+# as nemotron-3-ultra:cloud (311/484, 2026-09-02) and through the same claude
+# harness, so the provider and the transport are the variables. The :free endpoint
+# is served by NVIDIA itself with a 1M context, 65536 max output; it bills nothing,
+# and with more than $10 of credits bought on the key OpenRouter allows 1000 free
+# requests a day at 20 a minute. The paid endpoint's card on 2026-11-29 was $0.50 /
+# $2.15 per MTok, for reference only; report.py prices this row at what it cost: 0.
+nvidia/nemotron-3-ultra-550b-a55b:free
+#
+# MEASURED 2026-11-29 on mediabox, full 8-target grid, 1 repeat, claude harness,
+# $0 billed, no rate-limit refusals. 1 contract failure: typescript's
+# review-security wrote invalid JSON twice (an escaped backtick, "\`"), and its
+# reformat failed the same way; the target was re-run clean and the re-run scores.
+# The claude route's raw log is the result envelope only, so score.py's answer-key
+# check had no tool calls to inspect; bench/sandbox.sh kept the key unreadable.
+#
+#   nemotron-3-ultra :free  304/484  25th of 52  1.62M tok  7718s  $0 (both typescript runs)
+#   nemotron-3-ultra:cloud  311/484  22nd        (ollama, 2026-09-02, 20316s)
+#   go 34 (+2)  design 20 (+4)  rust 39 (=)  java 48 (+1)  typescript 38 (-5)
+#   csharp 39 (-5)  cpp 43 (-4)  python 43 (=)
+#
+# The same model within 7 points on either provider, so the route does not
+# change the verdict on it: mid-table, not a panel candidate. It is 2.6x faster
+# than the ollama sweep, and free.

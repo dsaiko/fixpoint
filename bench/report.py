@@ -186,6 +186,10 @@ RATES = {
     # tag), at the same card: 0.15 / 0.60 / 0.003 standard. Weekdays 01-04 and
     # 06-10 UTC bill 2x, like every deepseek row; the sweep ran on a Saturday.
     "deepseek/deepseek-v4.1-flash-1017": (0.15, 0.60, 0.003),
+    # nemotron-3-ultra on OpenRouter's :free endpoint (NVIDIA-served): billed
+    # nothing, so priced at nothing. The paid endpoint's card on 2026-11-29 was
+    # $0.50 / $2.15 per MTok; see bench/models.txt.
+    "nvidia/nemotron-3-ultra-550b-a55b:free": (0.0, 0.0, 0.0),
     # Self-served (vllm@) rows have no per-token price: the bill is GPU hours.
     # They are priced at the rate card of the model they are paired with, so
     # $/point compares TOKEN efficiency on the same scale -- which is the whole

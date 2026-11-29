@@ -1,0 +1,494 @@
+{
+ "run": "20261129-215244",
+ "task": "code",
+ "target": "rust",
+ "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+ "repeat": "1",
+ "rounds": [
+  {
+   "findings": [
+    {
+     "file": "src/store.rs",
+     "line": 55,
+     "title": "Inverted expiration logic in resolve() removes valid links",
+     "description": "A valid, non-expired link is requested. The condition `SystemTime::now() < link.expires_at` evaluates to true (not expired), setting `expired = true`. The code then removes the link and returns None, making valid links inaccessible.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 68,
+     "title": "require_admin() condition always rejects everyone",
+     "description": "An admin user with role 'admin' calls an admin endpoint. The condition `session.role != \"admin\" || session.role != \"owner\"` is always true (a role cannot be both simultaneously), so all requests are rejected with 'admin role required'.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 96,
+     "title": "bearer_token() panics on malformed Authorization header",
+     "description": "A request has Authorization header 'Bearer' (no token) or empty string. `header.split(' ')` produces a vector of length 1, and `parts[1]` panics with index out of bounds.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 48,
+     "title": "create() panics on first link for a new owner",
+     "description": "First link created by owner 'alice'. `self.quota.get_mut(owner)` returns None because the owner isn't in the map yet. Calling `.unwrap()` on None panics.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 107,
+     "title": "delete() doesn't decrement owner's quota",
+     "description": "Owner creates 5 links (quota=5), deletes 3. Quota remains 5, preventing creation of new links even though only 2 exist.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/cache.rs",
+     "line": 125,
+     "title": "utilization() integer division yields 0 for most cache sizes",
+     "description": "Cache has 500 entries, limit 1024. `500 / 1024 * 100` = `0 * 100` = 0. Utilization incorrectly reports 0% until cache is completely full.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/config.rs",
+     "line": 52,
+     "title": "LINKD_CACHE_TTL_MS parsed as seconds not milliseconds",
+     "description": "Set LINKD_CACHE_TTL_MS=60000 (60 seconds). Code does `Duration::from_secs(60000)` = 60000 seconds (~16.7 hours) instead of 60 seconds.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 88,
+     "title": "page() off-by-one can panic on slice",
+     "description": "Store has 10 links, request page(offset=5, size=10). `end = 5 + 10 = 15`, capped to `all.len() + 1 = 11`. Slice `all[5..11]` on a 10-element vector panics (index 11 out of bounds).",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 121,
+     "title": "top() returns least-followed links due to ascending sort",
+     "description": "Dashboard requests top 5 links. Links have hits [100, 50, 10, 5, 1]. Ascending sort gives [1, 5, 10, 50, 100]. Truncate(5) returns all but in wrong order - least popular first.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 130,
+     "title": "by_owner() uses substring match instead of exact match",
+     "description": "Owners 'alice' and 'alice2' exist. Query for 'alice' returns both owners' links because `'alice2'.contains('alice')` is true.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 139,
+     "title": "extend() revives expired links contrary to comment",
+     "description": "Link expired yesterday. Admin calls extend with 1 hour TTL. `expires_at` becomes `now + 1 hour`, reviving a dead code. Comment says 'expiry is final, and a dead code must never come back to life'.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 165,
+     "title": "prune() returns remaining count not removed count",
+     "description": "Store has 100 links, 30 expired. prune() removes 30, returns 70 (remaining). Caller expects 30 (removed).",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 199,
+     "title": "stats() divides by zero when store is empty",
+     "description": "No links in store. `guard.len()` is 0. `hits / 0` panics with division by zero.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 28,
+     "title": "add_resolved() has race condition - lost increments",
+     "description": "Two threads call add_resolved concurrently. Both load value 5, both store 6. Counter increments by 1 instead of 2.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 60,
+     "title": "janitor panics if code removed between codes() and expires_at()",
+     "description": "Janitor calls guard.codes() getting ['abc']. Another thread deletes 'abc'. Janitor calls guard.expires_at('abc') which does .unwrap() on None, panicking.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 90,
+     "title": "warm_cache() doesn't join spawned threads - work may not complete",
+     "description": "Call warm_cache with 100 entries. Function spawns 100 threads, stores handles in `handles`, then `let _ = handles;` drops them without joining. Threads run detached; function returns before cache is populated.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 57,
+     "title": "verify() doesn't check session expiration",
+     "description": "Token issued 13 hours ago (expires at 12 hours). verify() finds token in sessions map and returns Ok(session) without checking expires_at. Expired tokens remain valid indefinitely.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 92,
+     "title": "handle() panics if Authorization header missing or malformed",
+     "description": "Request has no Authorization header. `authorization` is empty string. `bearer_token(\"\")` splits to vec of length 1, panics at `parts[1]`.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 188,
+     "title": "expires_at() panics if code not found",
+     "description": "Call expires_at('nonexistent'). `self.links.get()` returns None, `.unwrap()` panics.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/config.rs",
+     "line": 65,
+     "title": "LINKD_FETCH_LIMIT parsed but value discarded",
+     "description": "Set LINKD_FETCH_LIMIT=100. Code parses it into `limit` variable, then `let _ = limit;` discards it. Config remains at default 32.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 13,
+     "title": "export_csv() vulnerable to path traversal via name parameter",
+     "description": "Request report with name='../../etc/passwd'. Path becomes `/var/lib/linkd/exports/../../etc/passwd.csv` = `/etc/passwd.csv`, writing outside export directory.",
+     "lens": "review-bugs",
+     "severity": "critical"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 67,
+     "title": "read_report() vulnerable to path traversal via name parameter",
+     "description": "Request report download with name='../../etc/passwd'. Reads `/etc/passwd.csv` and returns contents.",
+     "lens": "review-bugs",
+     "severity": "critical"
+    },
+    {
+     "file": "src/cache.rs",
+     "line": 59,
+     "title": "set() evicts arbitrary entry not LRU",
+     "description": "Cache full. set() calls `guard.keys().next()` which returns arbitrary key (HashMap iteration order). Not least-recently-used.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 70,
+     "title": "rename() validates 'from' twice, doesn't validate 'to'",
+     "description": "Rename 'valid' to 'inv@lid'. from validated twice, to not validated. Invalid 'to' code gets inserted.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 119,
+     "title": "count_by_owner() returns total link count not owner count",
+     "description": "5 owners with 10 links total. Function locks store twice, returns 10 (total links) instead of 5 (owner count).",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 84,
+     "title": "HTTP request body parsing incorrect for chunked/multipart",
+     "description": "POST with body. `text.split(\"\\r\\n\")` splits entire request. After headers, `lines.collect().join(\"\\r\\n\")` only gets first body line if body contains \\r\\n. Doesn't handle Content-Length or chunked encoding.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 245,
+     "title": "respond() sends application/json for all responses including plain text errors",
+     "description": "404 returns body \"not found\". Client expects JSON but gets plain text with application/json header.",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "src/cache.rs",
+     "line": 115,
+     "title": "Lock ordering inversion between flush() and get() causes deadlock",
+     "description": "flush() acquires hits mutex first then entries write lock; get() acquires entries write lock first then hits mutex. Classic deadlock scenario.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 82,
+     "title": "Thread leak in warm_cache()",
+     "description": "warm_cache() spawns threads but drops JoinHandle vector without joining. Threads run detached; repeated calls accumulate unjoined threads until OS limit.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 95,
+     "title": "Thread leak in check_targets() on early return",
+     "description": "On first error, function returns early but other spawned threads continue running and block forever on the rendezvous channel send.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 49,
+     "title": "Unjoined handler threads + unreachable janitor shutdown",
+     "description": "Infinite listener loop spawns per-connection threads never joined. janitor.stop() on line 60 is unreachable. No graceful shutdown possible.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/cache.rs",
+     "line": 93,
+     "title": "TOCTOU race in Cache::sweep()",
+     "description": "Collects expired keys under read lock, drops lock, then deletes under write lock. Another thread can re-insert the key between drop and delete.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/cache.rs",
+     "line": 84,
+     "title": "TOCTOU race in Cache::warm()",
+     "description": "peek() under read lock then set() under write lock; another thread can insert the same key between the two calls.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 96,
+     "title": "Rendezvous channel deadlock risk in check_targets()",
+     "description": "sync_channel(0) has no buffer. If any sender panics before send, receiver blocks forever on recv().",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 27,
+     "title": "Non-atomic increment in Metrics::add_resolved()",
+     "description": "Uses load+store instead of fetch_add. Concurrent calls lose increments. add_created() and add_error() correctly use fetch_add.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 46,
+     "title": "Fixed temp file path race in write_snapshot()",
+     "description": "Concurrent calls both use /tmp/linkd-snapshot.json. One overwrites the other's data; rename moves whichever was written last.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/cache.rs",
+     "line": 33,
+     "title": "Lock held during cross-mutex call in Cache::get()",
+     "description": "get() holds entries write lock while acquiring hits mutex. Serializes all cache reads and increases deadlock exposure with flush().",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 145,
+     "title": "Mutable reference escape in Store::quotas()",
+     "description": "Returns &mut HashMap allowing external mutation without holding Store's mutex. No synchronization protects quota map during external mutation.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 53,
+     "title": "Delayed janitor shutdown",
+     "description": "Janitor thread only checks stop channel after sleep(). stop() takes up to interval (60s) to take effect.",
+     "lens": "review-concurrency",
+     "severity": "low"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 119,
+     "title": "Double lock in count_by_owner()",
+     "description": "Locks store mutex twice sequentially for no reason. Wastes lock acquisitions and increases contention window.",
+     "lens": "review-concurrency",
+     "severity": "low"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 13,
+     "title": "Path traversal in export_csv allows arbitrary file write",
+     "description": "The `export_csv` function uses user-controlled `name` parameter directly in `Path::new(dir).join(format!(\"{}.csv\", name))` without sanitization. An attacker can provide `name=../../../etc/passwd` to write CSV files outside the intended export directory. The comment claims the name is \"confined to dir\" but `Path::join` does not protect against directory traversal sequences.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 67,
+     "title": "Path traversal in read_report allows arbitrary file read",
+     "description": "The `read_report` function constructs a path using user-controlled `name` parameter without validation: `Path::new(dir).join(format!(\"{}.csv\", name))`. An attacker can read arbitrary files on the filesystem (e.g., `../../../etc/passwd`) via the `/report?name=../../../etc/passwd` endpoint.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 174,
+     "title": "Open redirect in /out endpoint enables phishing",
+     "description": "The `/out` endpoint redirects to any URL provided in the `next` query parameter without validation. Attackers can craft links like `https://linkd.example/out?next=https://evil.com/phishing` that appear to point to the legitimate domain but redirect victims to malicious sites. This is a classic open redirect vulnerability (CWE-601) commonly used in phishing campaigns.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 33,
+     "title": "Predictable session token generation using weak LCG",
+     "description": "The `issue` function generates tokens using a Linear Congruential Generator (LCG) seeded with the current Unix timestamp (`seed = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs()`). LCGs are cryptographically insecure - given one token, an attacker can predict past and future tokens. The 16-byte output space is also small (only 256^16 possibilities, but effectively constrained by the timestamp seed). This allows session hijacking.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 85,
+     "title": "Weak password hashing using custom non-cryptographic hash",
+     "description": "The `hash_password` function implements a djb2-style hash (`acc = acc.wrapping_mul(33) ^ byte`) which is designed for hash tables, not password storage. It has no salt, is extremely fast (allowing billions of guesses/second on modern hardware), and produces only 64 bits of output. This makes passwords trivially crackable via brute force or rainbow tables.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 98,
+     "title": "Token leaked in 401 error response",
+     "description": "When authentication fails, the server responds with `format!(\"unauthorized: unknown token (token {})\", token)`, exposing the full token value in the HTTP response body. This allows any attacker who can trigger a 401 (e.g., by guessing a token prefix) to see valid token values in error responses, or leaks tokens in logs if responses are logged.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 243,
+     "title": "Invalid CORS configuration allows credential theft",
+     "description": "The response headers include `Access-Control-Allow-Origin: *` together with `Access-Control-Allow-Credentials: true`. This combination is explicitly forbidden by the CORS specification - when credentials are allowed, the origin must be a specific origin, not `*`. Browsers will reject this configuration, but if any middleware or proxy strips the wildcard, it could allow any origin to make credentialed requests, leading to CSRF and data theft.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 94,
+     "title": "Panic in bearer_token on malformed Authorization header",
+     "description": "The `bearer_token` function splits the header on spaces and unconditionally accesses `parts[1]`. If the Authorization header is missing, empty, or doesn't contain a space (e.g., `Bearer` without a token, or `Basic xyz`), this will panic with index out of bounds, causing a denial of service for that request and potentially crashing the handler thread.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 68,
+     "title": "Logic error in require_admin breaks admin access control",
+     "description": "The condition `session.role != \"admin\" || session.role != \"owner\"` is always true (a role cannot simultaneously be both \"admin\" and \"owner\"). This means `require_admin` always returns an error, effectively disabling admin functionality. While this appears to be a bug that denies access rather than grants it, it indicates the access control logic is untested and could be reversed in a future change.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 58,
+     "title": "Non-constant-time token comparison in verify enables timing attacks",
+     "description": "The `verify` function iterates through sessions and compares tokens using `==` (string equality), which short-circuits on first byte mismatch. An attacker can measure response times to guess valid token bytes one at a time. The codebase includes a `secret_eq` function for constant-time comparison but doesn't use it here.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/config.rs",
+     "line": 102,
+     "title": "Config validation returns Ok even when validation fails",
+     "description": "The `validate` method collects problems but returns `Ok(())` regardless. The `main` function calls `cfg.validate().unwrap()` which will never fail. This means invalid configurations (e.g., port 0, zero timeout) are accepted at startup and may cause runtime failures or security issues (e.g., binding to port 0 may pick an unpredictable port).",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 248,
+     "title": "Header injection possible in redirect_to via Location header",
+     "description": "The `redirect_to` function writes the `location` parameter directly into the `Location` header without sanitization. If an attacker can control the redirect target (e.g., via the open redirect in `/out`), they can inject newlines (`\\r\\n`) followed by additional headers or a response body, leading to HTTP response splitting and cache poisoning.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 22,
+     "title": "Hardcoded default secret used when LINKD_SECRET not set",
+     "description": "The `Authenticator::new` function falls back to `\"dev-secret-do-not-use\"` if the `LINKD_SECRET` environment variable is not set. This secret is used for... (the code doesn't actually use it for signing, but the presence of a hardcoded secret indicates intent to use it for cryptographic operations). If this secret is ever used for token signing or encryption, all deployments without the env var would share the same key.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 48,
+     "title": "Panic in create when owner not in quota map",
+     "description": "The `create` function calls `self.quota.get_mut(owner).unwrap()` which panics if the owner has no existing quota entry. This can be triggered by any authenticated user creating their first link, causing a denial of service for that request.",
+     "lens": "review-security",
+     "severity": "low"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 130,
+     "title": "Substring match in by_owner leaks links across similar owner names",
+     "description": "The `by_owner` function uses `l.owner.contains(owner)` which matches substrings. An owner named \"alice\" would see links owned by \"alice2\", \"malice\", etc. This violates data isolation between users.",
+     "lens": "review-security",
+     "severity": "low"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 100,
+     "title": "Fake target validation in check_targets provides false security",
+     "description": "The `check_targets` function only verifies that targets start with `https://` but makes no actual HTTP requests. This gives a false sense of security - malicious HTTPS targets (phishing, malware, SSRF targets) would pass validation. The function appears designed for link validation but doesn't actually validate reachability or safety.",
+     "lens": "review-security",
+     "severity": "low"
+    }
+   ],
+   "steps": [
+    {
+     "usage": {
+      "input_tokens": 47224,
+      "output_tokens": 21970,
+      "cache_read_tokens": 144672
+     },
+     "duration_ms": 393890,
+     "failed": false,
+     "output_bytes": 25689
+    },
+    {
+     "usage": {
+      "input_tokens": 65064,
+      "output_tokens": 14763,
+      "cache_read_tokens": 249888
+     },
+     "duration_ms": 242858,
+     "failed": false,
+     "output_bytes": 12179
+    },
+    {
+     "usage": {
+      "input_tokens": 26475,
+      "output_tokens": 8457,
+      "cache_read_tokens": 70144
+     },
+     "duration_ms": 134130,
+     "failed": false,
+     "output_bytes": 12451
+    }
+   ],
+   "review_errors": []
+  }
+ ]
+}
