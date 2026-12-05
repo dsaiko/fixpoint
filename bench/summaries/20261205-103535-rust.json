@@ -1,0 +1,486 @@
+{
+ "run": "20261205-103535",
+ "task": "code",
+ "target": "rust",
+ "model": "beam-ollama-direct",
+ "repeat": "1",
+ "rounds": [
+  {
+   "findings": [
+    {
+     "file": "src/auth.rs",
+     "line": 56,
+     "title": "verify ignores token expiration",
+     "description": "verify returns a session whenever the token matches, without checking expires_at, even though the documented contract rejects expired lifetimes. Expired tokens remain valid indefinitely.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 68,
+     "title": "require_admin always rejects",
+     "description": "The condition uses OR, so a role can never be both \"admin\" and \"owner\" at once; every session is rejected. Admin-only endpoints are therefore unreachable.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 94,
+     "title": "bearer_token panics on malformed input",
+     "description": "Indexing parts[1] without bounds checking panics when the Authorization header is missing or has no token, killing the request thread.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/cache.rs",
+     "line": 60,
+     "title": "Cache eviction does not select LRU",
+     "description": "set evicts guard.keys().next(), an arbitrary map key, instead of the entry with the oldest used timestamp. This breaks the documented LRU policy and can evict hot entries.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/cache.rs",
+     "line": 51,
+     "title": "peek reports expired entries as cached",
+     "description": "peek only checks key presence, not TTL. Callers such as warm can skip refreshing an entry that has already expired.",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "src/cache.rs",
+     "line": 125,
+     "title": "utilization uses integer division in wrong order",
+     "description": "guard.len() / self.limit * 100 truncates to zero until the cache is completely full, so the dashboard always shows 0%.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/config.rs",
+     "line": 37,
+     "title": "Bad LINKD_PORT overwrites default with zero",
+     "description": "On parse failure cfg.port becomes 0 instead of keeping the default 8080, causing validation/startup failure for a single bad value.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/config.rs",
+     "line": 45,
+     "title": "Bad LINKD_TIMEOUT_MS sets timeout to zero",
+     "description": "The branch prints that it is keeping the default but actually sets cfg.timeout to zero, which both violates the message and makes the timeout invalid.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/config.rs",
+     "line": 52,
+     "title": "LINKD_CACHE_TTL_MS treated as seconds",
+     "description": "The environment variable is documented as milliseconds, but the value is converted with Duration::from_secs, making configured TTLs 1000x too long.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/config.rs",
+     "line": 65,
+     "title": "LINKD_FETCH_LIMIT is parsed but never applied",
+     "description": "The parsed limit is discarded with `let _ = limit;`, so cfg.fetch_limit always remains the default 32.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/config.rs",
+     "line": 113,
+     "title": "validate always returns Ok",
+     "description": "Even when problems are collected, validate returns Ok, so main's unwrap never fails and a bad deploy starts anyway. This defeats the purpose of startup validation.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 36,
+     "title": "archive_all ignores write errors",
+     "description": "write! results are discarded with `let _ =`, so partial or failed writes are reported as success.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 49,
+     "title": "write_snapshot ignores rename failure",
+     "description": "The rename result is discarded and the function returns Ok even if the snapshot was never moved into place, breaking the durability guarantee and hiding failures.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 199,
+     "title": "stats divides by zero on empty store",
+     "description": "per_link = hits / guard.len() as i64 panics when the store has no links, crashing the request thread.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 48,
+     "title": "create panics on first link for an owner",
+     "description": "self.quota.get_mut(owner).unwrap() assumes the owner already has a quota entry, but create never inserts one. The first link created for any owner panics.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 57,
+     "title": "resolve expiry test is inverted",
+     "description": "expired is set to now < expires_at, i.e. true while the link is still valid. Thus valid links are removed and expired links are served.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 70,
+     "title": "rename validates `from` twice and never validates `to`",
+     "description": "validate_code(from) is called twice while `to` is unchecked, so invalid target codes can be introduced and valid moves can be mishandled.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 90,
+     "title": "page panics when offset + size exceeds length",
+     "description": "end is set to all.len() + 1 instead of all.len(), so all[offset..end] is out of bounds when requesting more items than remain.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 102,
+     "title": "success_rate computes percentage in wrong order",
+     "description": "(used / links.len() * 100) truncates the division before multiplying, so any partial usage reports 0%.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 110,
+     "title": "delete does not restore quota",
+     "description": "The removed link's owner is ignored, so an owner never regains the quota slot after deletion, contrary to the documented behavior.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 121,
+     "title": "top sorts ascending instead of descending",
+     "description": "Links are sorted by hits ascending before truncation, so the lowest-hit links are returned instead of the most-followed.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 130,
+     "title": "by_owner uses substring match",
+     "description": "l.owner.contains(owner) matches owners whose names merely contain the query, leaking or misattributing links.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 139,
+     "title": "extend resurrects expired links",
+     "description": "expiry is overwritten unconditionally, so an already-expired link can be extended back to life, contrary to the documented finality of expiry.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 145,
+     "title": "quotas exposes mutable store state",
+     "description": "The method returns &mut HashMap despite being documented as a snapshot, allowing callers to mutate quota counts.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 151,
+     "title": "import is not atomic",
+     "description": "Links are inserted one at a time without validating all first or rolling back, so a later failure leaves partial data in the store.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 165,
+     "title": "prune returns remaining count, not removed count",
+     "description": "The function returns self.links.len() instead of before - after, so callers cannot tell how many links were removed.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 186,
+     "title": "expires_at panics for unknown code",
+     "description": "self.links.get(code).unwrap() panics instead of reporting a missing link.",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 82,
+     "title": "warm_cache returns before threads finish",
+     "description": "Spawned thread handles are discarded without joining, so warm_cache returns immediately instead of after every probe finishes.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 27,
+     "title": "Metrics::add_resolved uses a non-atomic read-modify-write",
+     "description": "add_resolved loads resolved, increments it locally, and stores it back instead of using fetch_add. Two handler threads can both read the same value and store the same incremented value, so resolved increments are lost under concurrent traffic.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/cache.rs",
+     "line": 115,
+     "title": "Cache::flush inverts the lock order used by Cache::get",
+     "description": "get acquires entries (write) and then hits, while flush acquires hits and then entries (write). A thread running get can hold entries and wait for hits while a thread running flush holds hits and waits for entries, producing a deadlock.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 122,
+     "title": "count_by_owner locks the same mutex twice",
+     "description": "The function takes guard, then calls store.lock() again on the same Arc<Mutex<Store>> without releasing the first guard. The second acquisition blocks forever, deadlocking the calling thread.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 109,
+     "title": "check_targets leaves worker threads blocked when a probe fails",
+     "description": "The bounded sync_channel has capacity zero and the receiver returns immediately on the first error. Worker threads that have not yet been received block indefinitely in tx.send, leaking threads and defeating the early-return behavior.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 82,
+     "title": "warm_cache does not join spawned threads",
+     "description": "Spawned handles are discarded with `let _ = handles;`, so the function returns immediately despite documentation saying it returns only after every probe has completed. Under concurrency this can leave cache mutation and spawned-thread lifetimes indeterminate.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 46,
+     "title": "write_snapshot uses one shared temporary path for all callers",
+     "description": "Every concurrent snapshot writes to the same /tmp/linkd-snapshot.json and renames it into place. Interleaved writes can corrupt payloads or move one request's data under another request's destination name.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 35,
+     "title": "Session tokens are derived from a predictable LCG seeded with seconds",
+     "description": "issue() seeds a 16-digit LCG with the current Unix timestamp in whole seconds and emits its output as the session token. An attacker who can estimate the issuance time can enumerate the small number of possible seeds and recover a valid token, then use it against every endpoint.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 50,
+     "title": "Issued session tokens are written to logs in plaintext",
+     "description": "issue() prints the full token to stdout. Anyone who can read service logs (operators, log shipping, local users on a multi-tenant host) can reuse those tokens until expiry.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 56,
+     "title": "verify() never checks session expiry",
+     "description": "New sessions carry a 12-hour expires_at value, but verify() returns any matching token regardless of the current time. Stolen or replayed tokens remain valid indefinitely, defeating token rotation and logout assumptions.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 24,
+     "title": "A well-known default secret is used when LINKD_SECRET is unset",
+     "description": "Authenticator::new() silently falls back to dev-secret-do-not-use. A deployment that omits the environment variable is secured by a public string, allowing predictable or offline-derived access.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 85,
+     "title": "Password hashing uses a non-cryptographic digest without a salt",
+     "description": "hash_password() is a djb2-style 64-bit folded hash. It is fast, unsalted, and short, so stored values are vulnerable to rainbow-table and offline brute-force recovery if it is used for passwords.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 101,
+     "title": "secret_eq comparison leaks length and difference position",
+     "description": "The function returns early on length mismatch and exits on the first differing byte. Although labeled constant-time, these branches expose secret length and prefix equality through timing, partial undermining it for verifier tokens.",
+     "lens": "review-security",
+     "severity": "low"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 94,
+     "title": "bearer_token() can panic on malformed Authorization headers",
+     "description": "The function indexes parts[1] without checking the split result. A request with Authorization: Bearer and no token panics the worker thread, providing an easy request-level denial of service.",
+     "lens": "review-security",
+     "severity": "low"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 186,
+     "title": "The admin quota endpoint trusts a client-controlled X-Admin header",
+     "description": "/admin/quotas grants administrator access when X-Admin: true is present. Any authenticated holder of an ordinary session can set that header and obtain admin-only quota data without session role checks.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 163,
+     "title": "delete_link() removes links without checking ownership",
+     "description": "The endpoint accepts an arbitrary code and calls store.delete without comparing the link owner to the authenticated session. Any authenticated user can delete another user's short links.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 13,
+     "title": "Report/archive names are not confined to the export directory",
+     "description": "export_csv(), read_report(), and archive_all() join user- or owner-controlled components directly onto dir. Values such as ../ allow creating or reading files outside the configured export directory.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 17,
+     "title": "CSV exports echo attacker-controlled fields without neutralizing formulas",
+     "description": "Targets and owners are written verbatim into CSV. A target beginning with =, +, -, or @ becomes a formula when the report is opened in a spreadsheet, enabling CSV injection from a created link.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 25,
+     "title": "Reports rely on the process umask for confidentiality",
+     "description": "The export claims that nobody else on the host may read the report, but fs::write() uses ambient permissions. Under a typical 022 umask the file is world-readable, exposing every owner's link data.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 46,
+     "title": "Snapshot is written through a fixed shared path in /tmp",
+     "description": "write_snapshot() creates /tmp/linkd-snapshot.json and renames it into place. A local attacker can replace or symlink that path ahead of the service, causing arbitrary file overwrite or data corruption through a race.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 248,
+     "title": "Control characters in redirect targets are reflected into Location headers",
+     "description": "redirect_to() writes location unescaped. Link targets are only required to start with http:// or https://, so a target containing carriage return or line feed can inject additional HTTP headers or split the response. The same lack of validation applies to the next parameter used by /out.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 175,
+     "title": "The /out endpoint is an open redirect",
+     "description": "The endpoint reads next from the query and returns a 301 to it without allowlisting or validating it. Attackers can use the trusted site as a redirector in phishing or credential-harvesting links.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 59,
+     "title": "Expired links continue to resolve and can be revived",
+     "description": "resolve() treats SystemTime::now() < expires_at as expired, which is the opposite of the intended test, so expired links are followed and their hit counts incremented. Separately, extend() unconditionally sets a future expiry, allowing an expired code to be brought back to life despite the documented finality of expiry.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 209,
+     "title": "Short codes are predictable nanosecond values",
+     "description": "new_code() formats only the nanosecond portion of the current time. Codes can be guessed or enumerated, allowing discovery and use of links that were intended to be unlisted.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 129,
+     "title": "by_owner() matches owners by substring",
+     "description": "The filter uses owner.contains(owner), so querying with a fragment such as 'al' can return links belonging to multiple distinct owners, leaking another tenant's link data.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 128,
+     "title": "Link creation reflects target and code into JSON without escaping",
+     "description": "The response is assembled with format! rather than JSON serialization. A target or code containing quotes or control characters can alter the JSON structure returned to clients.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 243,
+     "title": "Responses use a wildcard CORS origin with credentials enabled",
+     "description": "Every response includes Access-Control-Allow-Origin: * together with Access-Control-Allow-Credentials: true. This permissive cross-origin policy is not appropriate for authenticated link-management endpoints.",
+     "lens": "review-security",
+     "severity": "low"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 98,
+     "title": "Error responses echo bearer tokens and internal paths",
+     "description": "The 401 response includes the supplied token and export failures include the server-side path. This leaks secrets and deployment details to callers and to intermediaries that log responses.",
+     "lens": "review-security",
+     "severity": "low"
+    }
+   ],
+   "steps": [
+    {
+     "usage": {
+      "input_tokens": 56055,
+      "output_tokens": 10096,
+      "cache_read_tokens": 30464
+     },
+     "duration_ms": 100396,
+     "failed": false,
+     "output_bytes": 11924
+    },
+    {
+     "usage": {
+      "input_tokens": 120255,
+      "output_tokens": 7737,
+      "cache_read_tokens": 71872
+     },
+     "duration_ms": 79461,
+     "failed": false,
+     "output_bytes": 4224
+    },
+    {
+     "usage": {
+      "input_tokens": 171787,
+      "output_tokens": 16308,
+      "cache_read_tokens": 139328
+     },
+     "duration_ms": 146391,
+     "failed": false,
+     "output_bytes": 12355
+    }
+   ],
+   "review_errors": []
+  }
+ ]
+}

@@ -1592,3 +1592,35 @@ nvidia/nemotron-3-ultra-550b-a55b:free
 # The same model within 7 points on either provider, so the route does not
 # change the verdict on it: mid-table, not a panel candidate. It is 2.6x faster
 # than the ollama sweep, and free.
+
+# ergo (Amazon, 1.1T total / 55B active) and glm-5.4 (Z.ai), added 2026-12-05 on
+# operator request, same route as mimo above: codex harness straight to ollama.com.
+# ollama card ergo $1.10 / $3.30 / $0.033 cached, glm-5.4 $1.40 / $4.40 / $0.26.
+ollama-direct@ergo:cloud
+ollama-direct@glm-5.4:cloud
+#
+# MEASURED 2026-12-05 on mediabox, full 8-target grid, 1 repeat each, 0 errors,
+# 0 contract failures, 0 timeouts.
+#
+#   glm-5.4  340/484  13th of 54  1.51M tok  7470s  ~$4.58
+#   ergo     329/484  16th of 54  1.42M tok  2267s  ~$3.23
+#            go design rust java typescript csharp cpp python
+#   glm-5.4  37  19     48   50   47         46     46  47
+#   ergo     39  16     37   49   48         47     48  45
+#   beam     41  17     46   52   51         51     48  51   (ollama-codex@, 2026-10-19)
+#
+# glm-5.4 is SLOW on ollama.com: ~80-100 output tok/s against ergo's ~330 and
+# beam's ~250, for a similar output volume (design is the exception: 101k
+# output tokens against ergo's 54k -- the long thinking its library page warns
+# about). A panel round runs at its slowest reviewer's pace.
+#
+# PANEL, counted from the first run per target in bench/results/ (non-retired
+# seeds), [claude-sonnet-5-5, gpt-6.2-sol] = 406, + the beam seat:
+#   ollama-codex@beam 437 (+31) | glm-5.4 423 (+17) | ergo 417 (+11)
+#   seeds only it finds vs beam: glm-5.4 40 / beam 57; ergo 40 / beam 68
+#   as a 4th seat beside beam: glm-5.4 443 (+6), ergo 439 (+2)
+# Beam re-checked the same day (beam-ollama-direct, go + rust): 41/56 and 46/64,
+# the best of its October runs, so the 437 bar still holds; on go+rust alone the
+# panel covers 110 with beam today, 107 with glm-5.4, 104 with ergo.
+# NOT a seat, either of them: both lose coverage in beam's seat, glm-5.4 would
+# slow every round, and a 4th seat would be a second ollama payer.

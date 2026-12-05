@@ -278,11 +278,16 @@ OLLAMA_RATES = {
     "deepseek-v4.1-flash": (0.15, 0.60, 0.003),
     "deepseek-v4-flash": (0.22, 0.66, 0.007),
     "deepseek-v4-pro":   (0.66, 1.98, 0.022),
+    # ergo (Amazon), added 2026-12-05 the day it was benched (ollama.com/pricing,
+    # no off-peak row).
+    "ergo":              (1.10, 3.30, 0.033),
     "gemma4":            (0.14, 0.40, 0.05),
     "glm-5.1":           (1.00, 3.20, 0.20),
     "glm-5.2":           (1.40, 4.40, 0.26),
     "glm-5.3":           (1.40, 4.40, 0.26),
     "glm-5.3-flash":     (0.15, 0.50, 0.03),
+    # glm-5.4 (Z.ai), added 2026-12-05 the day it was benched (ollama.com/pricing).
+    "glm-5.4":           (1.40, 4.40, 0.26),
     "gpt-oss:20b":       (0.07, 0.30, 0.035),
     "gpt-oss:120b":      (0.15, 0.60, 0.014),
     # hy4 (Tencent) and inkling-2-small (Thinking Machines), added 2026-11-23
@@ -594,6 +599,22 @@ def resolve(model, asof=None):
     if name is None:
         return MEASURED_RELEASE.get(model, model)
     return f"{name} ({effort})" if effort else name
+
+
+def display_name(model):
+    """The name a reader sees: `<model>@<route>`, the route LAST.
+
+    results.csv, bench/run.sh and `make bench MODEL=` keep the route-first id
+    (`ollama-direct@ergo:cloud`); only the generated tables, report.html and
+    results.json turn it round (`ergo:cloud@ollama-direct`), so the model leads
+    and rows sort and scan by model. An effort suffix stays with the model:
+    `glm-5.3-flash:cloud#max@ollama-direct`. Ids without a route prefix are
+    shown as they are.
+    """
+    for prefix in ("ollama-direct@", "ollama-codex@", "codex@", "vllm@"):
+        if model.startswith(prefix):
+            return f"{model[len(prefix):]}@{prefix[:-1]}"
+    return model
 
 
 def route(model):
@@ -1124,7 +1145,7 @@ def write_html(ranked, all_targets, out_path):
         rows_html.append(f"""      <tr>
         <td class="rank">{i}</td>
         <td class="left">
-          <div class="name">{_esc(model)}{'<span class="tag">baseline</span>' if baseline else ''}</div>
+          <div class="name">{_esc(display_name(model))}{'<span class="tag">baseline</span>' if baseline else ''}</div>
           <div class="sub">{_esc(measured) if measured != model else ''}</div>
         </td>
         <td class="left sub">{_esc(harness)}</td>
@@ -1167,7 +1188,7 @@ def write_html(ranked, all_targets, out_path):
                               f'<span class="pct">{pct:.0f}%{"!" if bad else ""}</span>'
                               f'<span class="sub"> {got[0]}/{got[1]}</span></td>')
             body.append(f'      <tr><td class="left"><div class="name">'
-                        f'{_esc(model)}</div></td>{cells}</tr>')
+                        f'{_esc(display_name(model))}</div></td>{cells}</tr>')
         foot = ""
         for t in all_targets:
             # Only clean cells: a `!` cell lost a lens and its recall is
@@ -1438,7 +1459,7 @@ def write_json(ranked, all_targets, out_path):
             pool.setdefault(t, got[1])
         cands.append({
             "rank": i,
-            "candidate": model,
+            "candidate": display_name(model),
             # The html tags claude and codex as the calibration pair.
             "baseline": model in ("claude", "codex"),
             "model": name or MEASURED_RELEASE.get(model, model),
@@ -1542,7 +1563,7 @@ def write_markdown(ranked, all_targets, out_path):
         if model in MEASURED_RELEASE:
             note = f" *({MEASURED_RELEASE[model]})*" + note
         lines.append(
-            f"| {i} | `{model}`{note} | {harness} | {e['points']}/{e['possible']} "
+            f"| {i} | `{display_name(model)}`{note} | {harness} | {e['points']}/{e['possible']} "
             f"| {pct:.0f}% "
             f"| {money(harness, run_cost(model, harness, e['tok_in'], e['tok_out'], e['cache_read'], _asof(e), e['cache_write']))} "
             f"| {cost_per_point(model, harness, e['tok_in'], e['tok_out'], e['cache_read'], e['points'], _asof(e), e['cache_write'])} "
@@ -1565,7 +1586,7 @@ def write_markdown(ranked, all_targets, out_path):
                 mark = "!" if len(got) > 2 and got[2] else ""
                 cells.append(f"{got[0]}/{got[1]}{mark}")
         release = f" *({MEASURED_RELEASE[model]})*" if model in MEASURED_RELEASE else ""
-        lines.append(f"| `{model}`{release} | " + " | ".join(cells) + " |")
+        lines.append(f"| `{display_name(model)}`{release} | " + " | ".join(cells) + " |")
     lines.append("")
     lines.append("`contract` counts sessions whose output could not be parsed, the "
                  "disqualifier; `timeouts` counts sessions that did not finish within the "
@@ -1723,6 +1744,17 @@ def selftest():
     # 9. An ollama model through the codex harness is its own route, bills the
     #    ollama plan, reports cached input inside its input total (codex's
     #    usage shape), and is priced on the plain tag's card.
+    check("display: ollama-direct@ moves behind the model",
+          display_name("ollama-direct@ergo:cloud"), "ergo:cloud@ollama-direct")
+    check("display: the effort suffix stays with the model",
+          display_name("ollama-direct@glm-5.3-flash:cloud#max"), "glm-5.3-flash:cloud#max@ollama-direct")
+    check("display: ollama-codex@ is not read as codex@",
+          display_name("ollama-codex@beam:cloud"), "beam:cloud@ollama-codex")
+    check("display: codex@ with a slash id",
+          display_name("codex@moonshotai/kimi-k3.1-pro"), "moonshotai/kimi-k3.1-pro@codex")
+    check("display: vllm@", display_name("vllm@bottlecapai/ThinkingCap-Qwen3.8-27B"),
+          "bottlecapai/ThinkingCap-Qwen3.8-27B@vllm")
+    check("display: a plain id is unchanged", display_name("claude-fable-5-2"), "claude-fable-5-2")
     tc = "ollama-codex@minimax-m3.1-flash:cloud"
     check("ollama-codex@ is its own route", route(tc), "ollama/codex")
     check("ollama-codex@ is not read as codex@ OpenRouter", route(tc) != "openrouter/codex", True)

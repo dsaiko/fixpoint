@@ -1,0 +1,542 @@
+{
+ "run": "20261205-021025",
+ "task": "code",
+ "target": "cpp",
+ "model": "ollama-direct@glm-5.4:cloud",
+ "repeat": "1",
+ "rounds": [
+  {
+   "findings": [
+    {
+     "file": "store.cpp",
+     "line": 38,
+     "title": "resolve() inverted expiry test deletes live links and serves expired ones",
+     "description": "The condition is backwards: `Clock::now() < it->second.expires_at` is true while the link is still valid, so that branch erases the link and returns false. A link that has already expired falls through to the hit-counting/redirect path. Every freshly created link is destroyed by the first resolve attempt and returns 404, while expired links keep resolving, contradicting the comment above the function.",
+     "lens": "review-bugs",
+     "severity": "critical"
+    },
+    {
+     "file": "auth.cpp",
+     "line": 75,
+     "title": "bearer_token() dereferences a null pointer when the header has no space",
+     "description": "`strchr(copy, ' ')` returns nullptr for any header value without a space, including the empty string that main.cpp passes when there is no Authorization header. `std::string(space + 1)` then constructs a string from address 0x1 and crashes the process. handle() calls this for every request, so any request lacking an `Authorization: Bearer ...` header segfaults the service. The unbounded `strcpy` into `copy[64]` also overflows for longer header values.",
+     "lens": "review-bugs",
+     "severity": "critical"
+    },
+    {
+     "file": "store.cpp",
+     "line": 75,
+     "title": "page() computes end as size()+1 and reads past the end of the vector",
+     "description": "When `offset + size` exceeds the number of links, `end` is set to `all.size() + 1`, so `std::vector<Link>(all.begin()+offset, all.begin()+end)` reads one element past the end of `all` \u2014 undefined behavior (heap over-read/crash). report() calls `page(0, 1000)`, so the /report endpoint hits this as soon as fewer than 1000 links exist, i.e. on any normal deployment. A negative `offset` is also unchecked and makes `all.begin()+offset` invalid.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "main.cpp",
+     "line": 101,
+     "title": "stats() divides by zero when the store is empty",
+     "description": "`g_store->total_hits() / g_store->size()` performs integer division by `size()`, which is 0 on a freshly started service and after a full prune. GET /stats then raises SIGFPE and kills the process.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "worker.cpp",
+     "line": 43,
+     "title": "check_targets() loops one past the end of the vector",
+     "description": "`for (size_t i = 0; i <= links.size(); i++)` indexes `links[size()]` on the final iteration, an out-of-bounds read (undefined behavior). With an empty vector, `links[0]` is already out of bounds on the first iteration.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "cache.cpp",
+     "line": 57,
+     "title": "sweep() erases while iterating, invalidating the iterator",
+     "description": "`entries_.erase(it)` inside the loop invalidates `it`; the loop then executes `++it` on a dead iterator, which is undefined behavior and typically crashes or corrupts the map. The erased Entry is also never deleted, so it leaks.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "worker.cpp",
+     "line": 19,
+     "title": "Janitor erases from the store map while iterating it",
+     "description": "`store.all().erase(it)` followed by `++it` on the next loop step is undefined behavior. This runs every janitor tick, so the first expired link causes a crash or heap corruption in the background thread.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "store.cpp",
+     "line": 49,
+     "title": "rename() validates the wrong code and writes through a reference after erasing",
+     "description": "`validate_code(from)` is called twice, so the new code `to` is never validated and an invalid code (empty, shorter than 4, containing '/') can be installed. Then `Link& link = it->second; links_.erase(it); link.code = to;` writes through a reference to the destroyed map node \u2014 undefined behavior; the renamed link can be lost or corrupted.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "store.cpp",
+     "line": 157,
+     "title": "prune() invalidates its iterator and returns the wrong value",
+     "description": "`links_.erase(it)` followed by `++it` is undefined behavior. Separately, the function returns `links_.size()` (the number of remaining links) instead of `removed`, so callers get a meaningless prune count.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "store.cpp",
+     "line": 178,
+     "title": "last_code() returns a string_view into a destroyed local",
+     "description": "`newest` is a local std::string; returning a `std::string_view` of it hands callers a dangling view that is read after the frame is gone \u2014 undefined behavior and garbage on the dashboard banner. The function also returns the lexicographically last code rather than the most recently created one, despite its documented purpose.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "auth.cpp",
+     "line": 49,
+     "title": "require_admin() rejects every session because of an inverted OR",
+     "description": "`session.role != \"admin\" || session.role != \"owner\"` is always true, so the function always returns false and no session is ever treated as an administrator.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "worker.cpp",
+     "line": 37,
+     "title": "warm_cache() captures a dangling loop reference and never joins its threads",
+     "description": "Each lambda captures `&link`, a reference to the range-for loop variable whose lifetime ends at the end of the iteration, so the threads read freed memory. In addition the `workers` vector is destroyed while the threads are still joinable, which calls std::terminate \u2014 warm_cache() therefore aborts the process instead of returning after the probes as documented.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "cache.cpp",
+     "line": 37,
+     "title": "Cache::set() evicts the wrong entry, leaks on overwrite, and breaks with limit 0",
+     "description": "When full, the code erases `entries_.begin()` \u2014 the lexicographically smallest key \u2014 rather than the least recently used entry; the `used` timestamp is never consulted. The evicted Entry leaks, and if `code` already exists, `entries_[code] = entry` overwrites the old pointer and leaks that too. With `limit_ == 0` (allowed by validate()), the size check is always true and `erase(entries_.begin())` on an empty map is `erase(end())`, i.e. undefined behavior on every set().",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "cache.cpp",
+     "line": 8,
+     "title": "Cache leaks every Entry it allocates",
+     "description": "Entries are allocated with `new` in set() and stored as raw pointers, but the destructor only calls `entries_.clear()`; get(), erase() and sweep() also drop pointers without deleting them. Every eviction, expiry and teardown leaks an Entry.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.cpp",
+     "line": 111,
+     "title": "top() sorts ascending, so it returns the least-followed links",
+     "description": "The comparator `a.hits < b.hits` orders ascending, and `resize(n)` then keeps the first n elements, i.e. the links with the fewest hits, in the wrong order for a leaderboard. `resize(n)` also silently pads with default-constructed Links when n exceeds the store size.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.cpp",
+     "line": 91,
+     "title": "success_rate() always returns 0 because of integer division",
+     "description": "`used / links_.size() * 100` performs the integer division first, so any value below 100% truncates to 0 (e.g. 50/100 \u2192 0 \u2192 0). The dashboard always reports a 0% success rate.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.cpp",
+     "line": 120,
+     "title": "by_owner() matches owners as substrings",
+     "description": "`pair.second.owner.find(owner) != npos` is true for any owner containing the argument, so `by_owner(\"ali\")` returns alice's links and `by_owner(\"\")` returns the entire store, contradicting the \"exactly this owner\" contract and mixing users' data.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.cpp",
+     "line": 134,
+     "title": "extend() revives expired links despite the documented guarantee",
+     "description": "The comment states that an already-expired link stays expired, but the code unconditionally assigns `Clock::now() + ttl`, bringing dead codes back to life and letting them resolve again.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.cpp",
+     "line": 148,
+     "title": "import_all() is not atomic despite its contract",
+     "description": "Links are validated and inserted one at a time. If a later link in the batch has an invalid code, validate_code throws after earlier links have already been written, leaving the store partially mutated \u2014 exactly the state the comment says cannot happen.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "cache.cpp",
+     "line": 64,
+     "title": "utilization() truncates to 0% and divides by zero when the limit is 0",
+     "description": "`entries_.size() / limit_ * 100` divides integers first, so a half-full 1024-entry cache reports 0%. With `limit_ == 0` it is a division by zero (SIGFPE).",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "config.cpp",
+     "line": 25,
+     "title": "Millisecond env values are assigned as seconds and invalid values still overwrite the default",
+     "description": "LINKD_TIMEOUT_MS and LINKD_CACHE_TTL_MS are documented as milliseconds but stored via `Seconds{ms}`, so 5000 ms becomes 5000 seconds. Additionally, when the parsed value is 0 the code logs a warning and then still assigns it, destroying the default timeout (a negative value is accepted as well).",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "config.cpp",
+     "line": 36,
+     "title": "LINKD_FETCH_LIMIT is parsed and then discarded",
+     "description": "The value is read into `parsed`, checked, and dropped via `(void)parsed`; `cfg.fetch_limit` is never updated, so configuring the fetch limit has no effect.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "config.cpp",
+     "line": 91,
+     "title": "validate() always returns true, so invalid configuration is accepted",
+     "description": "Problems are accumulated and printed, but the function returns true unconditionally (and main() ignores the result anyway). A port of 0 or 99999, a negative cache size, or a zero timeout therefore passes validation and the service starts with an unusable configuration instead of failing at startup as documented.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.cpp",
+     "line": 101,
+     "title": "remove() never returns the owner's quota slot",
+     "description": "The comment says deleting a link gives the owner their quota slot back, but only `links_` is erased; `quota_[owner]` is never decremented. The quota count therefore grows forever, and a user who deletes links still appears to have consumed their allowance.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.cpp",
+     "line": 26,
+     "title": "create() silently overwrites an existing link on a code collision",
+     "description": "Codes come from `%08x` of `rand()` with no uniqueness check, and `links_[code] = link` replaces whatever link already holds that code, silently destroying the existing link and its hit count. With 32-bit codes, collisions become realistic as the store grows.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "export.cpp",
+     "line": 51,
+     "title": "write_snapshot() ignores rename() failure",
+     "description": "`std::rename` from the fixed `/tmp/linkd-snapshot.json` to the export directory can fail (different filesystem \u2192 EXDEV, missing directory, permissions), and the return value is never checked, so the snapshot silently never appears while the caller assumes it was written. The fixed temp name also means concurrent callers overwrite each other's partial file.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "main.cpp",
+     "line": 116,
+     "title": "report() reads a different file than it wrote when name is empty",
+     "description": "export_csv substitutes \"links\" for an empty name and writes `<dir>/links.csv`, but read_report is called with the raw (empty) `name` and opens `<dir>/.csv`, which normally does not exist. The endpoint returns an empty 200 body instead of the report.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "main.cpp",
+     "line": 40,
+     "title": "create_link() throws std::out_of_range for missing query parameters",
+     "description": "`req.query.at(\"target\")` and `.at(\"owner\")` throw when the parameter is absent, and handle() does not catch the exception, so an authenticated POST /links without `owner` terminates the process instead of returning 400.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "main.cpp",
+     "line": 54,
+     "title": "redirect() lowercases the code although codes are case-sensitive",
+     "description": "Store codes preserve case (validate_code accepts A-Z), but the lookup key is lowercased, so any code containing uppercase letters \u2014 for example an imported code such as \"Abc12345\" \u2014 can never be resolved and returns 404.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "auth.cpp",
+     "line": 38,
+     "title": "verify() ignores the session expiry",
+     "description": "The loop only compares tokens; `expires_at` is never checked, so a session keeps authorizing requests forever even though issue() sets a 12-hour lifetime and the comment promises that an expired token returns nullptr. Revocation is the only way to end a session.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "export.cpp",
+     "line": 72,
+     "title": "format_row() returns a pointer to a stack buffer",
+     "description": "`row` is a local array; returning it as `const char*` gives every caller a dangling pointer that is read after the frame is destroyed \u2014 undefined behavior (garbage output or a crash).",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "linkd.h",
+     "line": 141,
+     "title": "Metrics::errors_ is uninitialized",
+     "description": "`long errors_;` has no initializer, so `errors()` returns an indeterminate value and /stats emits a garbage error count.",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "main.cpp",
+     "line": 150,
+     "title": "Janitor thread is never stopped or joined and outlives main()",
+     "description": "main() starts the janitor and immediately returns; stop_janitor() is never called, and it does not join the thread anyway. The joinable std::thread object is leaked and the running thread keeps touching the store, cache and statics (such as g_running) while the process tears down, which is undefined behavior at shutdown.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "worker.cpp",
+     "line": 18,
+     "title": "Janitor thread races with request handlers on the unsynchronized Store and Cache",
+     "description": "start_janitor's thread walks store.all() and erases entries directly out of the map, then calls cache.sweep() (worker.cpp:18-23). Neither Store nor Cache has a mutex or atomic, while the request handlers use the same objects: /stats calls g_store->total_hits()/size() and g_cache->utilization() (iterating links_ and reading entries_.size()), /report calls g_store->page() (iterating links_), and POST /links calls Store::create (writing links_). Interleaving: a handler is iterating links_ in total_hits()/page() while the janitor erases an expired entry from the same std::map, or a handler is inserting into links_ while the janitor traverses it. Concurrent read/write on a std::map is a data race, so the tree can be corrupted, crashing the process or losing links. The janitor loop is also undefined on its own: store.all().erase(it) invalidates it, and the for-loop then executes ++it, so any tick that removes an expired link is undefined behavior. Counters such as Metrics::resolved_/created_ and Cache::hits_ are plain longs, so if requests are handled concurrently they race as well.",
+     "lens": "review-concurrency",
+     "severity": "critical"
+    },
+    {
+     "file": "worker.cpp",
+     "line": 37,
+     "title": "warm_cache returns without joining its worker threads",
+     "description": "warm_cache creates one std::thread per link in a local std::vector<std::thread> and returns without joining or detaching any of them. Destroying a std::thread that is still joinable calls std::terminate, so any call with a non-empty links aborts the process when workers goes out of scope; the comment 'Returns after every probe has finished' is false. Even if that were avoided, the threads call cache.set concurrently and race on entries_ and on the entries_.size() >= limit_ check (so the cache can exceed its bound), and they capture link by reference: if links is a temporary (for example warm_cache(store.page(0, 100), cache)), the threads read destroyed strings.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "worker.cpp",
+     "line": 29,
+     "title": "stop_janitor never joins or frees the janitor thread",
+     "description": "stop_janitor only stores false in g_running. The janitor may be inside sleep_for(interval) (60 seconds in main) and will run one more full sweep after stop_janitor returns; it is never joined, and g_janitor is leaked. If the owner destroys Store/Cache after stopping - the normal shutdown sequence - the janitor's next tick dereferences the references captured at worker.cpp:14, a use-after-free. Calling start_janitor twice also overwrites g_janitor and orphans the previous thread, and main() never calls stop_janitor at all, so the janitor is abandoned at exit.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "linkd.h",
+     "line": 43,
+     "title": "Store::all() and quotas() leak mutable references to internal state",
+     "description": "The Store comment (linkd.h:25-26) says callers go through its methods and the map never escapes, but all() returns std::map<std::string, Link>& (line 43), and worker.cpp:18-20 uses it to erase entries directly. quotas() (line 38; store.cpp:139-141) likewise returns a mutable reference despite the 'snapshot' comment. Any mutex later added to Store's methods is bypassed by these accessors, so the janitor can mutate links_ and quota_ while handlers use them.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "auth.cpp",
+     "line": 74,
+     "title": "Stack buffer overflow in bearer_token() from the unauthenticated Authorization header",
+     "description": "handle() calls bearer_token() on the raw Authorization header before any authentication is performed. bearer_token() copies that attacker-controlled value with std::strcpy into a fixed char copy[64]. A request with an Authorization header longer than 63 bytes overflows the stack buffer; an unauthenticated remote attacker can smash the saved return address/canary and achieve memory corruption or code execution. Nothing bounds the header length and the token is never length-limited.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "auth.cpp",
+     "line": 22,
+     "title": "Session tokens are built from unseeded rand() and are predictable",
+     "description": "issue() mints the bearer token from two std::rand() results. srand() is never called anywhere, so the sequence is identical on every process start (on glibc the first token is always the same string), and rand() is not a CSPRNG in any case. The token is the only authentication factor, so anyone can compute a valid token for an arbitrary owner/role (including admin) and call every endpoint as that user, bypassing authentication entirely. The 64-bit value also has far less entropy than its length suggests.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "auth.cpp",
+     "line": 75,
+     "title": "Null-pointer dereference when the Authorization header contains no space",
+     "description": "std::strchr(copy, ' ') returns NULL for any header value without a space, including the empty string that handle() passes when the Authorization header is absent. The next line builds std::string from space + 1 (address 0x1) and dereferences it, so every request that arrives without an Authorization header crashes the process. This is an unauthenticated, one-request remote denial of service against the service's most common request shape.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "auth.cpp",
+     "line": 39,
+     "title": "verify() never checks Session::expires_at, so tokens never expire",
+     "description": "verify() compares only pair.second.token against the presented token. expires_at is populated by issue() but never consulted, despite the doc comment promising that an expired lifetime yields nullptr. A token that leaks (for example via the stdout log line in issue()) is therefore valid forever, and the sessions map grows without bound because nothing ever removes stale entries. revoke() exists but is never called by any code path.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "main.cpp",
+     "line": 92,
+     "title": "Admin endpoint authorizes on a client-supplied x-admin header",
+     "description": "admin_quotas() grants access when the request header x-admin equals \"true\". That header is entirely under the caller's control. Any client that can reach handle() (which merely requires a session token, and tokens are predictable per auth.cpp:22) can set x-admin: true and invoke the admin-only quota report. The proper role gate, Authenticator::require_admin(), is never called anywhere.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "main.cpp",
+     "line": 70,
+     "title": "delete_link() removes any link without checking ownership",
+     "description": "The comment states that a link may only be deleted by the user who created it and that the owner comes from the authenticated session, but the code calls g_store->remove(code) directly with no owner comparison. Any authenticated user who knows or enumerates a code can delete another owner's link (unauthorized data destruction / IDOR). The predictable code space from store.cpp:15 makes enumeration practical.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "main.cpp",
+     "line": 115,
+     "title": "Path traversal in /report allows writing and reading files outside export_dir",
+     "description": "report() takes name verbatim from the query string and passes it to export_csv()/read_report(), which build dir + \"/\" + name + \".csv\" with no sanitization, despite the comment in export.cpp claiming the name is confined to dir. A value such as name=../../../tmp/x makes export_csv() create or overwrite /tmp/x.csv as the service account and read_report() return it; the file body contains attacker-controlled owner and target strings. Reading is constrained only by the forced .csv suffix, while writing is not. Any holder of a token (including one forged from the deterministic rand() sequence) can create or clobber arbitrary *.csv files on the host.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "main.cpp",
+     "line": 101,
+     "title": "Division by zero in /stats crashes the service when the store is empty",
+     "description": "per_link = total_hits() / size() divides by the unsigned result of Store::size() with no zero check. On a fresh deployment (or after the janitor/resolve() empties the store), any request to /stats raises SIGFPE and terminates the process. Because handle() only requires a valid session token, this is a one-request remote denial of service.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "store.cpp",
+     "line": 38,
+     "title": "resolve() has an inverted expiry test and erases every live link",
+     "description": "The condition erases the link and returns false when now < expires_at, i.e. for every link that is still valid; only already-expired links resolve. Consequently GET /l?code=... returns 404 and destroys the target link, and hits are never counted. Since handle() requires only a valid token and performs no ownership check, any authenticated user can delete any other user's short link simply by resolving its code \u2014 unauthorized data destruction on the primary read path.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "store.cpp",
+     "line": 75,
+     "title": "page() reads one Link past the end of the vector",
+     "description": "When offset + size exceeds the number of links, end is set to all.size() + 1 instead of all.size(). /report always calls page(0, 1000), so for any store holding 1..999 links the returned vector copies a Link object from beyond the heap allocation (undefined behaviour). The copy typically either crashes the process or materialises garbage std::string members, dumping heap contents into the CSV that is returned to the caller.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "auth.cpp",
+     "line": 31,
+     "title": "Session bearer token written to stdout",
+     "description": "issue() prints the newly minted token to stdout on every login. Tokens are the sole credential for every endpoint, and stdout is routinely aggregated into log systems and read by operations staff, so this discloses live sessions to anyone with log access. Combined with verify() never enforcing expiry, a logged token is usable indefinitely.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "auth.cpp",
+     "line": 49,
+     "title": "require_admin() always returns false",
+     "description": "The guard is `role != \"admin\" || role != \"owner\"`, which is true for every possible role: for \"admin\" the second clause is true, for \"owner\" the first is true, and for anything else both are true, so the function always returns false. It is dead code today because admin_quotas() relies on the x-admin header instead, but it is the intended role gate and denies all administrators; wiring it up as written would break admin access. A security control that can never succeed is a silent failure.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "main.cpp",
+     "line": 40,
+     "title": "Missing query parameters cause an uncaught std::out_of_range and process termination",
+     "description": "create_link() calls req.query.at(\"target\"), at(\"owner\") and at(\"ttl\"); redirect() calls at(\"code\") and out() calls at(\"next\"). None of these is guarded and handle() has no try/catch, so a request that omits the parameter throws out of the handler. In a normal per-request server loop that terminates the process, giving any authenticated caller a one-request crash. (delete_link() happens to catch, showing the intended pattern.)",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "main.cpp",
+     "line": 86,
+     "title": "Location header built from unsanitized user input (CRLF injection / open redirect)",
+     "description": "out() copies ?next= verbatim into the Location header with no validation at all, and redirect() does the same with a stored target that is only checked to start with http:// or https:// (store.cpp:11). A value containing CR/LF, e.g. next=/%0d%0aSet-Cookie:%20x=y, injects headers and response bodies (response splitting, cache poisoning); a value such as //evil.example is an open redirect that lends the shortener's hostname to phishing. The stored-target variant is persistent: every visitor to the shortened link is sent through the injected redirect.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "export.cpp",
+     "line": 26,
+     "title": "Export file is created world-readable despite the \"service user only\" comment",
+     "description": "std::ofstream opens with mode 0666 & ~umask, so with the usual umask 022 the report lands as 0644 and is readable by every local account. The report contains every owner's links, so any user on the host can read the whole dataset. The comment above the open explicitly claims nobody else on the box may read it.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "export.cpp",
+     "line": 48,
+     "title": "Snapshot is written through a fixed, predictable /tmp path (symlink attack)",
+     "description": "write_snapshot() writes to the constant /tmp/linkd-snapshot.json and then renames it into dir. /tmp is world-writable, so a local attacker can pre-create that name as a symlink to a file the service is allowed to write; the service follows the symlink and overwrites the target with the snapshot payload. There is no O_EXCL, no restrictive mode and no fsync, so the \"durable\" claim in the comment is also unmet.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "export.cpp",
+     "line": 37,
+     "title": "archive_all() builds file paths from the owner name (path traversal on write)",
+     "description": "Each archive path is dir + \"/\" + pair.first + \".csv\", where pair.first is an owner string. Owner is free-form user input at link creation (main.cpp:41), so an owner such as ../../../tmp/x makes archive_all() write outside dir. The likely producer of these maps, Store::by_owner(), also matches owners by substring (owner.find(owner) != npos, store.cpp:120), so one owner's archive can include another owner's links.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "cache.cpp",
+     "line": 57,
+     "title": "Cache::sweep() erases while iterating and then increments the invalidated iterator",
+     "description": "entries_.erase(it) invalidates it, but the loop's ++it still runs on the erased iterator \u2014 undefined behaviour. The janitor calls cache.sweep() on every tick (worker.cpp:23), so as soon as the cache contains an expired entry the process can crash or walk freed memory. The identical erase-then-increment pattern exists in Store::prune() (store.cpp:157) and in the janitor loop (worker.cpp:20).",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "worker.cpp",
+     "line": 20,
+     "title": "Janitor mutates the store map from another thread without locking, and erase+increment is UB",
+     "description": "The janitor thread iterates store.all() \u2014 a non-const reference to Store's private links_ map (linkd.h:43, contradicting the header's promise that \"the map itself never escapes\") \u2014 and erases entries with no mutex while request handlers read and modify the same map. That is a data race with undefined behaviour (crashes, corrupted map), and the erase-then-++it is invalidated-iterator UB on every tick that finds an expired link.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "export.cpp",
+     "line": 20,
+     "title": "CSV export does not escape attacker-controlled fields (CSV/formula injection)",
+     "description": "code, target and owner are written into the CSV raw. A user-controlled owner can contain commas, quotes and newlines (breaking the row structure or injecting arbitrary rows) or begin with =, +, - or @ so that opening the exported report in Excel/LibreOffice evaluates a formula (e.g. =HYPERLINK(...) or a DDE payload). Because /report returns the generated file and administrators export everyone's links, this is a plausible injection into the analyst's workstation.",
+     "lens": "review-security",
+     "severity": "low"
+    },
+    {
+     "file": "main.cpp",
+     "line": 33,
+     "title": "Wildcard CORS with credentials on every response",
+     "description": "respond() sets Access-Control-Allow-Origin: * and Access-Control-Allow-Credentials: true on all responses, including errors. The pair is rejected by browsers for credentialed requests, but it records an intent to let any origin read responses; if a future endpoint relies on cookies or a framework echoes the request origin, arbitrary sites can read authenticated data. No Vary: Origin is sent either.",
+     "lens": "review-security",
+     "severity": "low"
+    },
+    {
+     "file": "auth.cpp",
+     "line": 62,
+     "title": "hash_password() is an unsalted 64-bit djb2 hash",
+     "description": "Passwords are hashed with acc = acc*33 + c and rendered in hex: no salt, no key stretching, 64-bit output. A leaked user table is cracked almost instantly, and identical passwords produce identical hashes. It is not called from the files in scope, but it is the exported password-hashing API declared in linkd.h.",
+     "lens": "review-security",
+     "severity": "low"
+    },
+    {
+     "file": "auth.cpp",
+     "line": 85,
+     "title": "secret_equals() is not constant-time despite its doc comment",
+     "description": "The function returns on the first mismatching byte and on length mismatch, so response timing reveals how much of the presented secret matched, contradicting the comment that it does not leak how much matched. It is unused in the files in scope, but it is the exported comparison helper intended for secret checks.",
+     "lens": "review-security",
+     "severity": "low"
+    },
+    {
+     "file": "config.cpp",
+     "line": 91,
+     "title": "validate() always returns true, so invalid configuration is accepted",
+     "description": "The function collects problems, prints them, and then returns true unconditionally; main() also ignores the result. A deployment with LINKD_PORT=0 or 70000, LINKD_CACHE_SIZE=-1 (which becomes SIZE_MAX in Cache's size_t limit, removing the memory bound) or LINKD_TIMEOUT_MS<=0 therefore passes the startup gate the comment promises and runs with a broken configuration instead of failing fast.",
+     "lens": "review-security",
+     "severity": "low"
+    },
+    {
+     "file": "store.cpp",
+     "line": 15,
+     "title": "Short codes come from unseeded rand() and silently overwrite existing links",
+     "description": "create() derives the code from a single std::rand() value (deterministic 32-bit sequence) and then executes links_[code] = link, which replaces any existing entry with the same code without error or audit. Codes are predictable, and a collision silently repoints another user's short link to the new target (link hijacking).",
+     "lens": "review-security",
+     "severity": "low"
+    }
+   ],
+   "steps": [
+    {
+     "usage": {
+      "input_tokens": 30368,
+      "output_tokens": 18763,
+      "cache_read_tokens": 11840
+     },
+     "duration_ms": 185308,
+     "failed": false,
+     "output_bytes": 20134
+    },
+    {
+     "usage": {
+      "input_tokens": 76477,
+      "output_tokens": 55315,
+      "cache_read_tokens": 41536
+     },
+     "duration_ms": 535292,
+     "failed": false,
+     "output_bytes": 5223
+    },
+    {
+     "usage": {
+      "input_tokens": 55117,
+      "output_tokens": 29015,
+      "cache_read_tokens": 36416
+     },
+     "duration_ms": 317004,
+     "failed": false,
+     "output_bytes": 21515
+    }
+   ],
+   "review_errors": []
+  }
+ ]
+}
