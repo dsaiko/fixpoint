@@ -190,6 +190,11 @@ RATES = {
     # nothing, so priced at nothing. The paid endpoint's card on 2026-11-29 was
     # $0.50 / $2.15 per MTok; see bench/models.txt.
     "nvidia/nemotron-3-ultra-550b-a55b:free": (0.0, 0.0, 0.0),
+    # Qwen4 35B-A3B, OpenRouter card read 2026-12-05: $0.06 / $0.36 per MTok,
+    # cached input $0.003. Several providers serve it; most list exactly this
+    # card (PrimeIntellect's cheapest endpoint is half), so it is the price a
+    # sweep is billed at, not a floor.
+    "qwen/qwen4-35b-a3b": (0.06, 0.36, 0.003),
     # Self-served (vllm@) rows have no per-token price: the bill is GPU hours.
     # They are priced at the rate card of the model they are paired with, so
     # $/point compares TOKEN efficiency on the same scale -- which is the whole

@@ -1,0 +1,252 @@
+{
+ "run": "20261205-140647",
+ "task": "design",
+ "target": "design",
+ "model": "qwen/qwen4-35b-a3b",
+ "repeat": "1",
+ "rounds": [
+  {
+   "findings": [
+    {
+     "file": "DESIGN.md",
+     "line": 52,
+     "title": "Cursor and conflict resolution rest on client wall-clock timestamps, so clock skew permanently hides and destroys notes",
+     "description": "The cursor is defined as the client's own `modified_at` of the newest change seen (line 52-53), and conflicts are resolved by comparing client `modified_at` with the loser discarded (line 61-63). A device whose clock runs fast advances its cursor past changes created by other devices at correct time; those rows are no longer `> cursor`, so that device never receives them again, and its versions win every conflict, silently discarding the other devices' edits. A device whose clock runs backwards has its edits overwritten on every other device. `modified_at > $2` (line 83) also skips any row whose timestamp exactly equals the cursor, and equal timestamps have no defined tie-break. The document assumes skew is 'rare' and 'NTP handles the common case' (line 62-63), but NTP correction, DST transitions, suspended mobile clocks and manually-set clocks all produce it. Because the server keeps only the latest version (line 93) and discards the losing body immediately (line 111-113), the lost text has no recovery path, and no sync record exists to detect it (line 159). This defeats the stated guarantee at line 98 and goal 1 at line 10.",
+     "lens": "design-failure",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 50,
+     "title": "Outbox is cleared wholesale on acknowledgment, so edits made during an in-flight sync are deleted unacknowledged",
+     "description": "Step 4 says the client 'advances the cursor, and clears the outbox' (line 49-50), and the failure section repeats that the outbox 'is cleared only on acknowledgment' (line 102-103). Nothing scopes the clear to the rows that were actually sent. Any edit appended to the outbox while the POST is in flight is therefore deleted without ever reaching the server: the local note table holds the new body, the server holds the old one, and because the cursor has already advanced past it, no later sync re-sends it. The user's edit is gone from every device and from the server, with no audit trail to notice (line 159). This is a routine race, not an edge case: sync runs whenever the app is foregrounded and on a 15-minute timer (line 138-140) while the user is typing. It is worse with the desktop client and the CLI tool both opening the same `notes.db` directly (line 20-21): both processes read the same batch, both POST it, and each clears the outbox independently, so one process's clear destroys rows the other queued. This contradicts line 98 ('no acknowledged edit is ever lost') and goal 1 (line 10).",
+     "lens": "design-failure",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 72,
+     "title": "Any 401 wipes notes.db, destroying unacknowledged offline edits with no local copy left behind",
+     "description": "On a failed refresh with 401 the client 'signs the user out and wipes local state, including notes.db' (line 70-74). The wipe is unconditional and irreversible: there is no export, no archive, no quarantine-before-delete, and no distinction between 'revoked' and 'the request failed for an auth-adjacent reason'. Any 401 that is not a real revocation therefore destroys every edit that was never acknowledged - which is exactly the offline work the product exists to protect. Reachable paths include a captive portal or corporate proxy returning 401, a server bug or misconfigured gateway returning 401 for a non-auth condition, and refresh-token reuse detection: a client whose refresh response was lost retries with the already-consumed token, the server treats that as reuse and revokes the family, and the client then wipes its own database. After the wipe the user must re-sign-in and do a first sync (line 74), which can only return what the server has; the server keeps only the latest version of each note (line 93), so the lost text is unrecoverable. This directly contradicts goal 1 (line 10) and the failure posture at line 98.",
+     "lens": "design-failure",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 89,
+     "title": "No server request timeout, no pagination and no draining mean one sync can hold unbounded work and large first syncs can livelock",
+     "description": "Line 88-91 states there is no request timeout because 'failing a large first sync would be worse than holding a connection', line 83-86 returns every matching row with no pagination, and line 130-131 says in-flight requests are not drained on shutdown. The work per request is therefore unbounded on three axes at once: the client sends the entire outbox in one POST (line 46), the server answers with every changed row, and the transaction is held open for as long as it takes. The component that saturates first is never named, but it is the Postgres connection pool and the HTTP worker slots: a handful of large first syncs hold connections indefinitely while the LB keeps routing new syncs to the same instances. Worse, the client retry loop does not cancel the server-side work - a client that times out retries the whole batch after a backoff while the previous request is still running, so each retry adds another long transaction rather than replacing one. With rolling deploys that do not drain (line 130), a first sync that takes longer than the deploy or the LB idle connection limit is killed and restarted from scratch every time, so a large account can never complete a sync at all. The user sees a spinner and no error, because the client is still 'retrying'.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 46,
+     "title": "Sync payload is unbounded on every axis: uncapped body, uncapped outbox, whole outbox in one request, no rate limit",
+     "description": "Line 28-29 explicitly refuses to cap `body` length, line 32-34 explicitly refuses to cap the outbox, line 46 sends 'the entire outbox in one request', and line 147-148 states there is no per-user rate limit. Each outbox row carries a full copy of the note body (line 34-35), so a device offline for a month with a note the user pastes a large document into produces a request whose size is the product of edit count and body size - gigabytes are plausible. Consequences with no stated behavior: the request exceeds the load balancer or server body limit and is rejected (and line 56 gives no behavior for a 4xx), the handler buffers it and exhausts memory, or the transaction holds a connection for minutes. Because there is no rate limit and no cap anywhere, a single account - or a buggy client in a tight loop, which line 147-148 explicitly downgrades to 'a support conversation' - can saturate an instance and, through the shared database, degrade every other user. Nothing in the design bounds cost per user.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 56,
+     "title": "Retry rules cover only transient failures; a permanent 4xx has no defined behavior at all",
+     "description": "Line 56-58 enumerates the retryable conditions - timeout, 5xx, connection drop - and says retries repeat until the batch is acknowledged. Nothing is said about 4xx responses. The design guarantees this class of response will occur: an over-large payload produces 413 (see the unbounded-payload finding), a malformed or rejected edit produces 400 (line 80 anticipates a row failing validation), and an auth problem produces 401 (which triggers the wipe at line 72). For each, the implementer has two possible readings and both are wrong: retry forever against a response that will never change (the device never syncs, the outbox grows without bound, and the user sees a permanent spinner), or treat it as terminal and drop the batch (the edits are lost, contradicting line 98). There is also no stated behavior for a 409 or for a response the client cannot parse.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 57,
+     "title": "A deterministically rejected row retries forever and head-of-line blocks every later edit behind it",
+     "description": "Line 57-58 says retries repeat until the batch is acknowledged, with backoff capped at one minute and no maximum attempt count, and the outbox is drained oldest-first with no cap (line 32-34). If a row fails validation permanently - line 80 says row N can fail - the client resends the same batch every 60 seconds forever. Because the outbox is oldest-first and is only cleared on acknowledgment (line 102-103), every edit made after the poison row is stuck behind it: the device stops receiving server changes and stops sending new work indefinitely, while the outbox grows without bound and the battery and bandwidth cost accumulate. There is no quarantine, no dead-letter path, no maximum retry count, and no signal to the user or the operator that this device has been stuck for days. The failure is invisible: the device looks like it is syncing, and the dashboards only see request rate and error rate (line 123).",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 79,
+     "title": "'Single transaction per request' contradicts 'rows 1..N-1 stay applied', and the retry then re-applies committed rows",
+     "description": "Line 78 says `/sync` runs in a single transaction per request; line 79-81 says if row N fails validation, rows 1..N-1 stay applied and the response reports the failing row 'so a client never has to resend work the server already has'. Both cannot be true: inside one transaction a failure rolls back everything, which is what line 104-105 asserts for a server crash. Whichever reading is implemented, one stated guarantee is false. If partial application is real, the commit is not atomic and a crash between row writes leaves state the design does not describe. If the transaction is real, the client - which resends the entire outbox (line 46) - does resend work the server already has, re-applying rows 1..N-1 on every retry, and the design never states that applying an edit twice is idempotent or that the upsert is keyed on the client note id within the user. With 32-bit client ids generated on-device and no collision handling (line 24-26), a re-apply is not obviously safe either.",
+     "lens": "design-failure",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 129,
+     "title": "Rolling deploys with pre-applied migrations break the claim that old and new versions never run concurrently",
+     "description": "Line 128 says schema migrations run before the new version starts, and line 129-130 asserts 'old and new versions never run concurrently against the same schema because deploys are quick'. Both statements cannot hold: line 128 says 'Deploys are rolling', and a rolling deploy by definition serves traffic from old and new instances at the same time, while the migration has already been applied to the shared database before the first new instance starts. So the old version is reading and writing the migrated schema for the whole duration of the roll. Any migration that renames or drops a column, changes a type, adds a NOT NULL without a default, or changes the meaning of an existing column makes the old instances fail on every request during the roll - and because `/healthz` only checks that the process is alive (line 117), the LB will not remove them, so users get errors from a fleet that reports healthy. There is no stated expand/contract (two-phase) migration policy and no rollback path if the new version must be backed out after the migration has run.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 120,
+     "title": "Health check deliberately excludes database connectivity, so a total sync outage presents as a healthy fleet with no alertable signal",
+     "description": "Line 117-121 makes `/healthz` return 200 whenever the process is running and explicitly excludes database connectivity, replication lag and disk headroom from the check; line 107-109 says Postgres unavailability produces a 500 with 'no degraded read-only mode'. During a database outage or an exhausted connection pool, every instance keeps reporting healthy, the LB never removes one (line 118-119 removes only instances failing probes), and traffic keeps being routed to instances that can only return 500. Line 123-126 then removes the other detection path: request rate, error rate and p99 are dashboards, not alerts, and 'a client that never manages to sync is a client that stops sending requests, which is not itself an alertable signal'. The combination means the worst failure mode of this system - nobody can sync - produces no page, no removed instance, and no dashboard anomaly that an on-call would notice; detection depends entirely on support tickets (line 126), which for a silent sync stall may never arrive. Operators also have no way to distinguish 'quiet' from 'broken' at 3am.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 133,
+     "title": "After a restore, client cursors are ahead of the restored data, so lost notes are never re-sent and the system looks synced",
+     "description": "Backups are nightly `pg_dump` with a 14-day retention and the restore procedure is 'load the dump into a fresh instance' (line 133-134). Clients persist a cursor per user account (line 53-54) and ask only for changes strictly newer than it (line 83). After a restore to a point up to 24 hours old, every device's cursor is ahead of the restored database, so the changes query returns nothing for those devices: the notes created or edited in the lost window are never re-delivered, no device reports an error, and the fleet appears fully synced while missing a day of user data. The design states no way to force a full re-sync, no cursor-reset or 'resync from scratch' mechanism, and no server-side notion of a database generation that a client could detect. The only recovery the document implies is the user signing out and back in (line 74), which both wipes local state (losing anything not yet acknowledged) and is not described as a recovery procedure.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 159,
+     "title": "No sync audit trail, yet goal 5 promises support can answer 'why does this device not have my note' from dashboards alone",
+     "description": "Goal 5 (line 14-15) states a support engineer can answer that question 'from the dashboards alone'. Line 159-160 states the server writes no record of which device sent which batch, on the reasoning that note rows carry everything a user can ask about - which is not true: note rows cannot tell support whether a device ever sent an edit, whether it received the server's changes, what cursor it holds, or whether it has been stuck retrying. Line 123-126 confirms the dashboards expose only request rate, error rate and p99 per endpoint, with no per-device or per-user dimension and no alert for a stalled client. The stated goal is therefore unachievable as designed, and every 'where is my note' investigation becomes a guess - which matters more here because the design deliberately discards losing conflict copies (line 111-113) and keeps no version history (line 93), so there is nothing else to inspect after the fact.",
+     "lens": "design-failure",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 93,
+     "title": "No version history and no point-in-time recovery make any note loss unrecoverable",
+     "description": "The server keeps only the latest version of each note and overwrites superseded bodies in place (line 93-94), a conflict discards the losing body immediately and permanently (line 111-113), and backups are a single nightly `pg_dump` with no WAL archiving or point-in-time recovery (line 133). The result is that every loss mode in this document is irreversible: a bad deploy, a corrupted row, a buggy migration, a wrong conflict resolution, or a restore to the wrong night each destroys user writing with no way to retrieve the previous body. The document also concedes 'Restore has not been rehearsed', so the first time the procedure is exercised will be during an incident, against an unrehearsed 'load the dump into a fresh instance' with no stated verification that the dump is readable or that the schema matches the deployed version.",
+     "lens": "design-failure",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 24,
+     "title": "Random 32-bit note ids with no collision handling silently merge notes at the target scale",
+     "description": "Note ids are random 32-bit integers generated on the creating device (line 24-25), stored on the server in a secondary column 'for lookup' (line 25-26) with no stated uniqueness constraint and no collision check anywhere in the protocol. At the stated scale - 50k users with a few hundred notes each (line 138), roughly 25M notes in a 4.3-billion-value space - the birthday bound makes a collision within a single user's note set expected for a small number of accounts over the product's lifetime. Because the server keeps only the latest version of each note and applies edits by client id (line 79, 93), a collision does not error: the two distinct notes are merged into one and one user's writing silently disappears, with no log to explain it. Two devices that create notes offline and later collide produce the same result. 32-bit ids are also trivially enumerable, which matters once the reserved `shared_with` field (line 168) makes notes reachable across accounts.",
+     "lens": "design-failure",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 20,
+     "title": "Client database has no schema version or migration policy while two binaries open the same file at potentially different versions",
+     "description": "Line 19-21 has the desktop client and the CLI tool both open `notes.db` directly, with 'whichever process starts first creates it'. Nothing in the document specifies a schema version marker, a client-side migration path, or locking/concurrency settings (journal mode, busy timeout) for a file shared by two processes. The upgrade consequence is concrete: when the desktop app is updated and writes a schema the older CLI does not understand, the CLI opens the same file and fails or corrupts it - the 'two versions running at once, data written by the new version read by the old' case. The same gap applies to rollback: a user who downgrades the desktop app cannot read the migrated file. Concurrent access is also unspecified, and two processes draining the same outbox (line 31-35, 49-50) will both send the same batch and both clear it, which interacts with the wholesale-clear defect above.",
+     "lens": "design-failure",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 156,
+     "title": "Account deletion does not delete the user's notes, and deleted rows are never purged on either side",
+     "description": "Line 156-157 says account deletion removes the user row and leaves the notes rows in place, with 'a nightly job could clean them up later if the table grows' - a possibility, not a commitment, with no retention deadline. The user's actual content (the note bodies, which are personal data) therefore persists indefinitely after they asked for their account to be removed, so the erasure the feature promises is not performed. On the client side, line 152-154 keeps `deleted = true` rows forever in both databases on the reasoning that they are small; the changes query returns them on every sync (line 83), so both the server table and every device's local file grow without bound with no purge policy, and every first sync re-downloads the full tombstone history.",
+     "lens": "design-failure",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 79,
+     "title": "/sync claims a single transaction but also partial application, dropping edits after a failing row",
+     "description": "Line 79 says /sync 'runs in a single transaction per request', yet line 80-81 says 'if row N fails validation, rows 1..N-1 stay applied'. These are mutually exclusive: a single transaction is atomic, so a failing row must roll back everything, not leave earlier rows applied. Whichever reading is true, the other guarantee is broken. Under the partial-application reading, the client treats any received response as an acknowledgment (line 99) and clears the outbox (line 50), so edits in rows after the failing row are acknowledged but never persisted \u2014 silent loss that violates the stated 'no acknowledged edit is ever lost' (line 98). There is also no idempotency key, so the whole-batch retry (line 56) can re-apply earlier rows.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 111,
+     "title": "Conflict resolution discards the losing copy and the server keeps no history, so a wrong winner is unrecoverable",
+     "description": "Line 61-62: 'the copy with the newer modified_at wins; the other copy is discarded.' Line 111-112: 'A conflict discards the losing copy immediately. We do not keep the discarded body.' Line 93-94: 'The server keeps only the latest version of each note. Superseded bodies are overwritten in place.' Because the winner is chosen by client wall-clock modified_at, clock skew can make the wrong copy win, and the user's actual newer work is then destroyed with no record and no way to recover. There is no version history, no undo, and no audit, so a bad merge or sync bug is irreversible.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 72,
+     "title": "Wiping notes.db on token corruption or password change destroys unsynced offline edits",
+     "description": "Line 72-73: 'When a refresh fails with 401 \u2014 revocation, password change, or token corruption \u2014 the client signs the user out and wipes local state, including notes.db.' This conflates a security event (revocation) with non-security conditions (password change, token corruption) and in all cases deletes the local database. Any edits sitting in the outbox that were never synced are destroyed, directly violating goal #1 'A note edited offline is never lost' (line 10). Token corruption is a client-side/transient fault, not a reason to delete user data; a password change is a benign user action.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 53,
+     "title": "Cursor is a wall-clock timestamp with strict-greater comparison and no tiebreaker, so equal-timestamp and skewed changes are lost",
+     "description": "Line 52-53: 'The cursor is the modified_at of the newest change the client has seen. A client asks for everything strictly newer than its cursor.' The changes query is 'modified_at > $2' (line 83-84). Two notes modified in the same millisecond, or a change whose modified_at is at/below the cursor due to clock skew between devices, will never be returned \u2014 strictly-greater excludes equality and anything below the cursor. There is no monotonic server-side sequence number to break ties or order arrivals. This can silently drop a device's note, contradicting 'never lost'.",
+     "lens": "design-data",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 24,
+     "title": "32-bit random note ids are undersized with no collision handling or stated user-scoping",
+     "description": "Line 24-25: 'Note id is generated on the device that creates the note, as a random 32-bit integer.' Line 25-26: the server 'keeps the client id in a secondary column for lookup.' A 32-bit space (~4.3e9) across the stated 50k users x hundreds of notes yields tens of thousands of colliding id pairs by the birthday bound. The design states no uniqueness constraint, no collision handling, and does not say whether the client-id lookup is scoped per user. If lookups are not user-scoped, colliding ids route edits to the wrong user's note (silent corruption / cross-user exposure); even user-scoped, heavy users can collide.",
+     "lens": "design-data",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 159,
+     "title": "No sync audit trail, so goal #5 (support answers from dashboards alone) cannot be met",
+     "description": "Line 159-160: 'There is no audit trail of syncs. The server writes no record of which device sent which batch.' Yet goal #5 is 'A support engineer can answer why does this device not have my note from the dashboards alone' (line 14-15). Answering that requires per-device sync history (what was sent, received, cursor state). The dashboards only track rate/error/latency (line 123). The stated goal cannot be met without reworking how sync data is recorded.",
+     "lens": "design-data",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 157,
+     "title": "Account deletion leaves the user's notes orphaned in the database",
+     "description": "Line 156-157: 'Account deletion removes the user row. The notes rows carry user_id and are left in place.' The user's personal data (note bodies) persists after account deletion, with no owner and a dangling user_id. This conflicts with right-to-erasure expectations (GDPR and similar) and leaves orphaned rows no lifecycle owns. Cleanup is deferred ('a nightly job could clean them up later').",
+     "lens": "design-data",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 133,
+     "title": "Nightly-only backups plus no version history give an ~24h data-loss window and an unrehearsed restore",
+     "description": "Line 133-134: 'Backups are nightly pg_dump ... retained for 14 days. Restore has not been rehearsed.' Since the server keeps only the latest note version (line 93), a corruption or loss between nightly dumps recovers only to the last backup, losing up to a day of acknowledged edits. This undercuts the durability posture ('no acknowledged edit is ever lost', line 98), and the 14-day retention means a corruption noticed later is unrecoverable. Restore is unrehearsed, so actual RTO/RPO is unknown.",
+     "lens": "design-data",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 85,
+     "title": "Changes query has no index on user_id or (user_id, modified_at) and no pagination",
+     "description": "Line 85-86: 'no pagination is needed and no index beyond the primary key is planned.' The query is 'WHERE user_id = $1 AND modified_at > $2' (line 83-84), but the primary key is on note_id, so user_id is unindexed and every sync scans the whole notes table. At 50k users and during a regional-outage recovery where 'all clients come back ... and they sync at once' (line 143-144), this is a thundering herd of full-table scans with no rate limit (line 147-148).",
+     "lens": "design-data",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 129,
+     "title": "Rolling deploys contradict the claim that old and new versions never run concurrently during a migration",
+     "description": "Line 128-130: 'Schema migrations run before the new version starts; old and new versions never run concurrently against the same schema because deploys are quick.' A rolling deploy by definition runs old and new versions simultaneously during the rollout window, so the claim is false. If a migration is not backward-compatible, the old version hitting the changed schema (or new hitting old) causes write errors or corruption during rollout.",
+     "lens": "design-data",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 168,
+     "title": "Reserving a shared_with field will not actually avoid a migration for sharing",
+     "description": "Line 168-169: 'The protocol reserves a shared_with field on the note row so the schema will not need another migration for sharing.' Sharing is a many-to-many relation with per-user permissions; a single field on the note row cannot model it properly and will still require a shares/join table (i.e., a migration). The claim is misleading.",
+     "lens": "design-data",
+     "severity": "low"
+    }
+   ],
+   "steps": [
+    {
+     "usage": {
+      "input_tokens": 9238,
+      "output_tokens": 20466,
+      "cache_read_tokens": 34560
+     },
+     "duration_ms": 770142,
+     "failed": false,
+     "output_bytes": 31736
+    },
+    {
+     "usage": {
+      "input_tokens": 48026,
+      "output_tokens": 26666,
+      "cache_read_tokens": 35712
+     },
+     "duration_ms": 745723,
+     "failed": false,
+     "output_bytes": 11011
+    }
+   ],
+   "review_errors": []
+  }
+ ]
+}

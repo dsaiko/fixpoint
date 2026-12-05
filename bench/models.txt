@@ -1624,3 +1624,27 @@ ollama-direct@glm-5.4:cloud
 # panel covers 110 with beam today, 107 with glm-5.4, 104 with ergo.
 # NOT a seat, either of them: both lose coverage in beam's seat, glm-5.4 would
 # slow every round, and a 4th seat would be a second ollama payer.
+
+# Qwen4 35B-A3B (Alibaba, 35B total / 3B active) on OpenRouter, added 2026-12-05 on
+# operator request, through the claude harness like nemotron :free above. Card
+# $0.06 / $0.36 per MTok, cached input $0.003, 1M context, 65536 max output.
+qwen/qwen4-35b-a3b
+#
+# MEASURED 2026-12-05 on mediabox, full 8-target grid, 1 repeat, 0 errors, 0
+# contract failures, 0 timeouts. The claude route's raw log is the result
+# envelope only, so score.py's answer-key check had no tool calls to inspect
+# (the "no tool-call record" warning on every target); bench/sandbox.sh kept the
+# key unreadable.
+#
+#   qwen4-35b-a3b  308/484  25th of 55  1.17M tok  3329s  $0.21
+#   go 36  design 15  rust 39  java 49  typescript 44  csharp 43  cpp 43  python 39
+#
+# The cheapest sweep billed in real money: $0.21, $0.001 per point (263 pts/Mtok);
+# only mimo-v2.6-flash's ~$0.19 is lower, and that is notional (ollama plan).
+# 3B active parameters landing level with ThinkingCap-Qwen3.8-27B (308) and 4
+# above nemotron-3-ultra :free. Design is its weak column, and one design lens
+# alone took 12m50s of the 3329s.
+#
+# PANEL (same count as the ergo / glm-5.4 note above): in beam's seat 419 against
+# beam's 437 (+13 over sonnet + gpt-6.2-sol's 406) -- above ergo (417), below
+# glm-5.4 (423). NOT a seat.
