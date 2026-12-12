@@ -1679,4 +1679,4 @@ gpt-6.3-astra
 # In the ChatGPT seat it is +4 coverage at HALF the clock (3000s against
 # 6.2-sol's 5756s; a round waits for its slowest reviewer). Same payer and
 # harness, so no new subscription; the cost is quota -- 6.2 Astra ran ~2.5x
-# sol's per target on Team. Operator's call; not seated by this measurement.
+# sol's per target on Team. SEATED 2026-12-12 in 6.2-sol's place (config/defaults.yaml).

@@ -279,8 +279,18 @@ roles:
   # reviewer and every round waits for it, and it drew ~13% of a Team 5h window
   # per Mtok (one window, thin) against gpt-6-sol's ~5-9%. If rounds get too slow
   # or the window binds, `gpt-6-sol` is one word away on the line below.
+  #
+  # THE CHATGPT SEAT MOVED FROM gpt-6.2-sol TO gpt-6.3-astra, 2026-12-12, the day
+  # after its release, on coverage AND the clock. Same payer, same harness, same
+  # yaml with the model line changed. 358/484 solo against 6.2-sol's 315 (csharp
+  # 36 -> 48, java 49 -> 54), the panel reads 441/484 against 437 (+4; head to
+  # head +59 / -16), and the sweep takes 3000s against 5756s, so this seat stops
+  # being the panel's slowest reviewer. The price is the Team 5h window: Astra
+  # draws ~2.5x Sol's per target (6.2 Astra hit the window mid-grid once), and
+  # that is exactly what kept 6.2 Astra out of this seat. If the window binds,
+  # `gpt-6.2-sol` is one word away on the line below.
   review:
-    agents: [claude-sonnet, gpt-6.2-sol, beam-ollama-direct]
+    agents: [claude-sonnet, gpt-6.3-astra, beam-ollama-direct]
 
 loop:
   max_iterations: 5 # safety cap on review->fix rounds
