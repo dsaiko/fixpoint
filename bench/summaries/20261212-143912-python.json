@@ -1,0 +1,702 @@
+{
+ "run": "20261212-143912",
+ "task": "code",
+ "target": "python",
+ "model": "gpt-6.3-astra",
+ "repeat": "1",
+ "rounds": [
+  {
+   "findings": [
+    {
+     "file": "store.py",
+     "line": 57,
+     "title": "Resolving a live link deletes it and expired links remain usable",
+     "description": "The expiration comparison is inverted. A request before expires_at removes the link and returns None, while a request after expiration increments its hits and returns its target. Normal redirects therefore destroy valid links.",
+     "lens": "review-bugs",
+     "severity": "critical"
+    },
+    {
+     "file": "store.py",
+     "line": 46,
+     "title": "Creating a link for a new owner raises KeyError after storing the link",
+     "description": "The quota dictionary starts empty, so reading self.quota[owner] fails on the first creation for every owner. The link has already been inserted, leaving an unreported link in the store while the HTTP request fails.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "store.py",
+     "line": 45,
+     "title": "Generated code collisions overwrite existing links",
+     "description": "create assigns directly to self.links without checking whether new_code returned an occupied code. A collision silently replaces an existing link and loses its target and statistics.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "auth.py",
+     "line": 66,
+     "title": "Missing or malformed Authorization headers crash request handling",
+     "description": "handle passes an empty string when the header is absent. Splitting that string produces only one element, so indexing element 1 raises IndexError before the handler can return its unauthorized response. A header containing only the scheme fails the same way.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "auth.py",
+     "line": 44,
+     "title": "Expired sessions are returned indefinitely",
+     "description": "verify returns a matching session without checking expires_at, contrary to its documented lifetime behavior. Sessions also remain in the dictionary indefinitely unless explicitly revoked, so repeated issuance grows the session store without a time-based bound.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "auth.py",
+     "line": 50,
+     "title": "require_admin always returns False",
+     "description": "A role cannot equal both admin and owner simultaneously, so at least one of the two inequality checks is always true. Even an administrator is rejected.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "worker.py",
+     "line": 41,
+     "title": "The janitor terminates on its first expired link",
+     "description": "find_expired returns a generator iterating over the live links dictionary. Deleting a yielded entry changes the dictionary size, so advancing the generator raises RuntimeError. The exception escapes the loop and permanently stops scheduled cleanup.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "main.py",
+     "line": 130,
+     "title": "The stats endpoint divides by zero on an empty store",
+     "description": "On startup and after the last link is removed, store.size() is zero. Computing hits_per_link raises ZeroDivisionError and prevents the dashboard from receiving any statistics.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "main.py",
+     "line": 141,
+     "title": "Reports without a name are read from the wrong file",
+     "description": "export_csv substitutes links for an empty name and writes links.csv. The handler then passes the original empty name to read_report, which attempts to open .csv. An ordinary report request without a name therefore returns an error or reads an unrelated existing file.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "main.py",
+     "line": 67,
+     "title": "Invalid link creation payloads escape the HTTP error handler",
+     "description": "JSON decoding and TTL conversion happen outside the try block. Invalid JSON or a nonnumeric TTL raises an uncaught exception. Missing target or owner fields raise KeyError, and a nonstring target can raise AttributeError in Store.create.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "main.py",
+     "line": 78,
+     "title": "Requests without a link code raise KeyError",
+     "description": "Both redirect and delete_link index request[\"query\"][\"code\"] without checking for its presence. A request to /l or DELETE /links without that parameter raises KeyError instead of producing an HTTP response. The deletion handler catches only ValueError.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "main.py",
+     "line": 89,
+     "title": "Invalid pagination values crash requests or select unintended pages",
+     "description": "Nonnumeric offset or size values raise uncaught ValueError. Negative values are passed directly into Python slicing, so a size of -1 can return every link except the last instead of a valid page.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "main.py",
+     "line": 140,
+     "title": "CSV reports silently omit links beyond the first 1,000",
+     "description": "The report handler exports only store.page(0, 1000). Once the store contains more than 1,000 links, the returned report omits the remaining records without indicating that it is incomplete.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "main.py",
+     "line": 29,
+     "title": "Plain-text and CSV responses are advertised as JSON",
+     "description": "respond always sets application/json, including for the CSV report, the link-count response, and unquoted error strings. Clients that decode responses according to Content-Type will fail to parse these bodies.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "config.py",
+     "line": 100,
+     "title": "Configuration validation never prevents invalid startup",
+     "description": "validate prints detected problems and always returns True. main.py also ignores the return value. Invalid ports, negative cache sizes, and nonpositive timeouts therefore pass startup despite the documented requirement to reject unusable configurations.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "config.py",
+     "line": 45,
+     "title": "Cache TTL overrides are interpreted in the wrong time unit",
+     "description": "LINKD_CACHE_TTL_MS is documented in milliseconds, but its integer value is passed directly to Cache, which adds it to time.time() in seconds. A configured TTL of 1000 milliseconds keeps an entry alive for 1000 seconds.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "config.py",
+     "line": 40,
+     "title": "Malformed timeout overrides replace the working default with zero",
+     "description": "The ValueError handler says it is keeping the default, then sets ms to zero and assigns it to cfg.timeout. A malformed environment value therefore produces the very nonpositive timeout that validate considers unusable.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "config.py",
+     "line": 55,
+     "title": "Valid fetch-limit overrides are discarded",
+     "description": "The positive-value branch assigns parsed to itself, leaving cfg.fetch_limit at 32 regardless of the requested LINKD_FETCH_LIMIT.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "config.py",
+     "line": 73,
+     "title": "Configuration file read failures are silently treated as missing files",
+     "description": "The bare except suppresses permission errors, decoding failures, and other read errors in addition to the documented missing-file case. An existing but unreadable configuration is silently replaced by environment settings and defaults.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "config.py",
+     "line": 94,
+     "title": "A zero cache size passes validation but causes runtime exceptions",
+     "description": "A cache size of zero is accepted. Cache.set then tries to select the first victim from an empty dictionary, raising IndexError, and Cache.utilization divides by zero when the dashboard requests statistics.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "cache.py",
+     "line": 41,
+     "title": "Eviction removes the oldest inserted entry instead of the least recently used entry",
+     "description": "get updates the used timestamp, but set always evicts the first dictionary key. After inserting A and B and then reading A, inserting C into a two-entry cache evicts A even though B was used less recently.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "cache.py",
+     "line": 40,
+     "title": "Updating an existing entry can evict an unrelated entry",
+     "description": "The capacity check runs even when the code is already cached. In a full cache containing A and B, updating B can delete A and then overwrite B, leaving an unnecessary empty slot.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "cache.py",
+     "line": 35,
+     "title": "Expired entries prevent cache warming",
+     "description": "peek checks only dictionary membership, so an expired entry is reported as cached. warm consequently skips the replacement, and the next get removes the stale entry and returns a miss.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "cache.py",
+     "line": 65,
+     "title": "Cache sweeping raises RuntimeError when it removes an expired entry",
+     "description": "sweep deletes entries from the dictionary it is currently iterating. The next iterator step raises RuntimeError, leaving other expired entries behind and terminating the janitor if called from its loop.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "cache.py",
+     "line": 73,
+     "title": "Cache utilization reports zero for every partially filled cache",
+     "description": "Floor division occurs before multiplication by 100. A cache containing 512 entries out of 1024 therefore reports 0 percent utilization instead of 50 percent.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.py",
+     "line": 91,
+     "title": "The success-rate metric discards all partial percentages",
+     "description": "used // len(self.links) truncates the fraction before multiplication. A store where 99 of 100 links have been followed reports a success rate of zero.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "store.py",
+     "line": 101,
+     "title": "Deleting links never restores their owners' quota counts",
+     "description": "delete removes the link but leaves self.quota unchanged. Expiration and pruning also remove links directly without adjusting the count. The dashboard consequently continues counting removed links against their owners.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "store.py",
+     "line": 32,
+     "title": "Links created without tags share a mutable tag list",
+     "description": "The default tags list is created once and passed directly to every Link created without explicit tags. Appending a tag to one such link changes the tags of all other links sharing the default.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.py",
+     "line": 34,
+     "title": "Target validation accepts URLs with no host",
+     "description": "Checking only the prefix allows values such as https:// and http:///path. These are stored despite the documented absolute HTTP URL requirement and produce unusable redirect destinations.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.py",
+     "line": 66,
+     "title": "Rename validates the source twice and never validates the destination",
+     "description": "Both validation calls use frm. A valid existing link can therefore be moved to an empty, too-short, or otherwise invalid code that other operations reject.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "main.py",
+     "line": 79,
+     "title": "Redirect lowercases valid case-sensitive link codes",
+     "description": "validate_code permits uppercase letters, and rename and import_all preserve them as dictionary keys. A stored code such as AbCd is looked up as abcd during redirect, which can return a missing or different link.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.py",
+     "line": 105,
+     "title": "The leaderboard returns the least followed links first",
+     "description": "top sorts hits in ascending order and takes the first n entries. The result contains the least popular links despite the documented most-hits-first ordering.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.py",
+     "line": 110,
+     "title": "Owner filtering matches substrings instead of exact owners",
+     "description": "Using owner in l.owner makes a lookup for ann include links belonging to joann or anna. An empty owner string matches every string owner, contradicting the exact-owner contract.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.py",
+     "line": 121,
+     "title": "Extending a link can shorten its lifetime or revive an expired link",
+     "description": "extend replaces expires_at with the current time plus ttl. A link with ten hours remaining becomes valid for only one hour when extended by one hour, and an already-expired link becomes live again.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.py",
+     "line": 128,
+     "title": "The quota snapshot exposes mutable store state",
+     "description": "quotas returns the actual self.quota dictionary. A caller that clears or edits the documented snapshot changes the store's internal counts and can break later creation bookkeeping.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.py",
+     "line": 138,
+     "title": "A failed batch import leaves partially applied changes",
+     "description": "import_all validates and inserts each link immediately. If a later link has an invalid code, all earlier insertions and replacements remain in the store, violating the explicit all-or-nothing contract and potentially losing existing records.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "store.py",
+     "line": 138,
+     "title": "Successful imports leave per-owner counts stale",
+     "description": "import_all modifies self.links without updating self.quota. Imported links are absent from owner counts, and replacing a link owned by someone else leaves both owners' counts inconsistent.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.py",
+     "line": 145,
+     "title": "Pruning fails after deleting the first expired link",
+     "description": "prune iterates directly over self.links and deletes from that dictionary inside the loop. Python raises RuntimeError when iteration resumes, leaving cleanup incomplete.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.py",
+     "line": 147,
+     "title": "Prune returns the number of remaining links instead of removals",
+     "description": "The method maintains a removed counter but returns len(self.links). With five unexpired links and nothing to prune, it reports five removals.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "export.py",
+     "line": 17,
+     "title": "CSV generation and parsing corrupt fields containing CSV delimiters",
+     "description": "export_csv and archive_all interpolate raw field values into comma-separated strings, while parse_report splits on commas and newlines. A valid target such as https://example.com/a,b shifts subsequent fields into the wrong columns. Quotes and embedded newlines also fail to round-trip.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "export.py",
+     "line": 46,
+     "title": "Snapshot replacement occurs before buffered data is durable",
+     "description": "write_snapshot renames the temporary file while the writing handle is still open, without flushing or syncing it. A crash after replacement can leave the published snapshot empty or incomplete and destroy the previous good snapshot. Buffered write failures can also occur after the rename.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "export.py",
+     "line": 43,
+     "title": "Snapshot installation fails when the export directory is on another filesystem",
+     "description": "The temporary snapshot is always created under /tmp. If the configured destination is on another mounted filesystem, os.rename raises a cross-device error and no snapshot is installed.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "export.py",
+     "line": 61,
+     "title": "Parsing separate reports accumulates rows from earlier calls",
+     "description": "The default rows list is shared across calls. Parsing a second report returns the first report's rows too, mutates previously returned results, and retains all accumulated rows indefinitely.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "export.py",
+     "line": 65,
+     "title": "Every generated report produces a phantom final row",
+     "description": "export_csv terminates every row, including the header, with a newline. Splitting on newline leaves a final empty string that parse_report converts into a dictionary containing an empty code. Even an export with no links parses as one row.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "worker.py",
+     "line": 69,
+     "title": "Target checking crashes when there are no failures",
+     "description": "check_targets indexes problems[0] unconditionally. An empty input or a collection containing only HTTPS targets leaves problems empty and raises IndexError on the successful path.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "worker.py",
+     "line": 74,
+     "title": "Counting links for an owner with no quota entry raises KeyError",
+     "description": "count_for_owner directly indexes the quota dictionary. An owner who has never created a link has no entry, so the dashboard helper raises instead of reporting zero links.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "worker.py",
+     "line": 13,
+     "title": "The dashboard error counter never records failures",
+     "description": "Metrics.errors is initialized to zero and included in every snapshot, but no code increments it. Failed requests, including handled server errors from report generation, leave the dashboard reporting zero errors.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "worker.py",
+     "line": 41,
+     "title": "The janitor invalidates its own iterator and permanently stops processing expirations",
+     "description": "Store.find_expired returns a generator over the live links dictionary. When the janitor deletes the first expired link, advancing the generator raises RuntimeError because the dictionary changed size. Concurrent request handlers inserting or deleting links can trigger the same failure. The exception terminates the only janitor thread.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "worker.py",
+     "line": 45,
+     "title": "The janitor prevents normal interpreter shutdown",
+     "description": "Importing main starts a non-daemon thread whose loop runs indefinitely. No shutdown path in main calls stop_janitor. When the main thread finishes while the janitor is healthy, Python waits for the janitor indefinitely. Even an explicit stop leaves the sleeping thread able to perform another sweep before exiting.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "cache.py",
+     "line": 80,
+     "title": "Cache.flush deadlocks while reacquiring its own lock",
+     "description": "flush holds the non-reentrant threading.Lock and calls delete, which attempts to acquire the same lock again. The calling thread blocks forever and every subsequent cache operation requiring the lock also blocks, including the janitor sweep.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "store.py",
+     "line": 101,
+     "title": "Concurrent removals can raise an unhandled KeyError",
+     "description": "Two delete requests can both obtain the same link at line 98 before either deletes it. The first deletion succeeds and the second raises KeyError, which main.delete_link does not catch. Store.resolve has the same lookup-and-delete race at lines 54\u201358, and the janitor also deletes directly from this dictionary.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "main.py",
+     "line": 130,
+     "title": "Dashboard statistics read inconsistent store state during concurrent mutations",
+     "description": "total_hits iterates the live links dictionary while request handlers and the janitor can change its size, raising RuntimeError. A deletion of the last link between total_hits() and size() also causes division by zero. Store.success_rate independently checks, iterates, and measures the same mutable dictionary, exposing equivalent races.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "main.py",
+     "line": 140,
+     "title": "Concurrent report requests overwrite each other's output before download",
+     "description": "Two requests using the same report name share a filesystem path. After the first request writes its CSV, the second can truncate or replace the file before the first calls read_report. The first request can consequently return an empty, partial, or different report.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "auth.py",
+     "line": 43,
+     "title": "Session verification iterates a dictionary that issuance and revocation mutate",
+     "description": "If issue or revoke changes the session dictionary while verify is scanning its values, advancing the iterator can raise RuntimeError. This can abort authentication of an unrelated request.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "cache.py",
+     "line": 57,
+     "title": "Cache warming can overwrite a newer entry after checking for absence",
+     "description": "warm calls the unlocked peek and then separately calls set. A concurrent set can install a fresh target between these calls, after which warm overwrites it with its older target. When the cache is full, this can also evict an unrelated entry unnecessarily.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "cache.py",
+     "line": 35,
+     "title": "Unlocked cache readers observe intermediate eviction state",
+     "description": "set removes a victim before inserting the replacement while holding the cache lock. peek and utilization ignore that lock. For example, when a full one-entry cache updates its existing key, another thread can observe that key as absent or report zero utilization between removal and reinsertion, even though the key is present both before and after the update.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "cache.py",
+     "line": 65,
+     "title": "An expired cache entry terminates the background janitor",
+     "description": "sweep deletes entries from the dictionary it is actively iterating. Once a cache entry expires, the janitor's next sweep deletes it and then raises RuntimeError when the iterator advances. The exception escapes the worker loop, stopping future cache and store cleanup.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "worker.py",
+     "line": 16,
+     "title": "Shared dashboard counters use unsynchronized read-modify-write operations",
+     "description": "Concurrent request handlers update the same Metrics instance. The increments in add_resolved and add_created have no synchronization guaranteeing atomicity. Two updates that read the same old value before writing can lose one increment, and snapshot can combine counters from different moments.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "worker.py",
+     "line": 59,
+     "title": "warm_cache returns before its worker threads finish",
+     "description": "The function starts a thread per pair and collects the thread objects but never joins them. A caller can immediately read a still-empty cache or delete an entry only for an outstanding worker to reinsert it. Large batches can also create an unbounded number of concurrent threads.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "worker.py",
+     "line": 45,
+     "title": "Repeated janitor starts create duplicate workers and cannot recover after a stop",
+     "description": "Calling start_janitor twice overwrites the only saved thread reference while both loops continue running against the shared store. Both can select the same expired code and attempt to delete it. Conversely, after stop_janitor sets the global flag to false, a subsequent start immediately exits because the flag is never reset.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "store.py",
+     "line": 67,
+     "title": "Concurrent renames can overwrite a successfully moved link",
+     "description": "Two threads renaming different source links to the same unused destination can both pass the destination check. Both then remove their source entries and assign the destination. The second assignment overwrites the first link, leaving one link lost despite both calls succeeding.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "store.py",
+     "line": 138,
+     "title": "Concurrent readers can observe partially imported batches",
+     "description": "import_all publishes each link directly into the shared dictionary. A listing or resolution running after the first insertion but before the last can observe only part of a batch, violating the method's atomicity guarantee. Concurrent writers can also interleave changes with the batch.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "export.py",
+     "line": 43,
+     "title": "Concurrent snapshot writers share one temporary file",
+     "description": "Two snapshot calls can open the same temporary path before either renames it. One writer can truncate the other's data, and after the first rename the second can fail because the temporary pathname no longer exists. Buffered writes through either open handle can also modify the already-published snapshot.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "export.py",
+     "line": 61,
+     "title": "Concurrent report parsing shares the same result list",
+     "description": "The default rows list is allocated once and reused by every call. Two callers parsing different reports without supplying rows append into the same list, so each can receive the other report's records. An outstanding caller's returned list can continue changing as another thread parses its report.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "main.py",
+     "line": 101,
+     "title": "Any authenticated user can delete another owner's links",
+     "description": "The router verifies the session but never passes it to delete_link. Store.delete removes the supplied code without checking ownership. Any authenticated user who knows another user's short code can permanently delete that link.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "main.py",
+     "line": 140,
+     "title": "The report endpoint exposes links belonging to every owner",
+     "description": "Any authenticated user can request a named report. The endpoint exports the first 1,000 links from the global store and returns their codes, destinations, owners and hit counts. This exposes other users' potentially confidential URLs and provides codes usable against the deletion endpoint.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "export.py",
+     "line": 13,
+     "title": "User-controlled report names allow filesystem traversal and file overwrite",
+     "description": "The report endpoint passes the query parameter directly into os.path.join. Absolute paths and parent-directory components can escape the export directory. The subsequent open with mode w truncates any accessible destination ending in .csv. The same unsafe construction appears in read_report and archive_all.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "main.py",
+     "line": 123,
+     "title": "Client-controlled header grants access to administrative quotas",
+     "description": "The administrative endpoint trusts the x-admin request header instead of the verified session role. An ordinary authenticated user can assert administrative status and retrieve every owner's quota information.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "auth.py",
+     "line": 44,
+     "title": "Expired session tokens remain valid indefinitely",
+     "description": "Authenticator.verify returns a matching session without checking expires_at. Anyone retaining a stolen or previously issued token can continue accessing protected endpoints beyond the configured 12-hour lifetime until the token is explicitly revoked or the process restarts.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "auth.py",
+     "line": 27,
+     "title": "Session tokens use a predictable generator shared with public link codes",
+     "description": "Session tokens contain only 64 bits from Python's non-cryptographic random generator. Store.new_code exposes outputs from the same generator through link codes. An attacker able to collect sufficient consecutive outputs can predict subsequent session token values and impersonate another user.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "auth.py",
+     "line": 35,
+     "title": "Session tokens are printed in plaintext",
+     "description": "Every issued bearer token is written to standard output alongside its owner. Anyone with access to application logs or collected process output can reuse those credentials to access the owner's account.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "main.py",
+     "line": 70,
+     "title": "Link creation trusts the caller's claimed owner",
+     "description": "The endpoint takes ownership from the JSON payload without comparing it to the authenticated session. A user can create links attributed to another account. Store.create persists the link before updating its quota, so the unauthorized record remains even when quota initialization raises an exception.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "store.py",
+     "line": 57,
+     "title": "Resolving a live link deletes it while expired links remain accessible",
+     "description": "The expiry comparison is reversed. Any authenticated caller can resolve another user's active code and cause its permanent deletion without an ownership check. An expired code instead returns its destination while it remains in the store, defeating the intended expiration boundary.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "main.py",
+     "line": 117,
+     "title": "Unrestricted redirect destination enables phishing through trusted links",
+     "description": "The email click endpoint copies the next parameter directly into a permanent redirect. An attacker can distribute a URL under the service's trusted origin that sends an authenticated recipient to an attacker-controlled destination. No destination scheme or host policy is enforced.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "export.py",
+     "line": 17,
+     "title": "Unescaped CSV fields allow spreadsheet formula injection",
+     "description": "User-controlled owners and targets are interpolated directly into CSV rows. An attacker can supply spreadsheet formula content or introduce additional cells and rows using delimiters and newlines. Support staff opening the exported report in a spreadsheet can inadvertently evaluate attacker-controlled formulas. archive_all has the same encoding problem.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "export.py",
+     "line": 43,
+     "title": "Predictable shared temporary snapshot path permits local file attacks",
+     "description": "The snapshot writer opens a fixed filename in the shared temporary directory with truncation and no exclusive creation or symlink protection. A local attacker who can pre-create that path can redirect the write to a file accessible to the service on systems permitting symlink traversal, or capture snapshot contents through an attacker-owned writable file.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "export.py",
+     "line": 21,
+     "title": "Sensitive reports are created without enforcing private permissions",
+     "description": "The report contains multiple owners' destinations and identifiers, but open(path, \"w\") relies on the process umask. A common umask of 022 produces a file readable by other local users who can traverse the directory. Reopening an existing report also preserves any overly permissive mode.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "auth.py",
+     "line": 61,
+     "title": "Password hashing uses fast unsalted SHA-256",
+     "description": "The password storage helper produces identical hashes for identical passwords and imposes no meaningful computational cost on offline guessing. Anyone obtaining stored hashes can efficiently test password dictionaries across all accounts.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "store.py",
+     "line": 110,
+     "title": "Substring ownership matching returns other users' links",
+     "description": "Store.by_owner uses substring membership instead of equality. A lookup for a short account name also returns links owned by longer account names containing that string, and an empty owner matches every string. Consumers relying on this helper for owner isolation receive unauthorized records.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "export.py",
+     "line": 61,
+     "title": "Parsed reports retain rows from previous callers",
+     "description": "The mutable default rows list is shared across calls. When reports for different owners are parsed in the same process, later callers receive rows accumulated from earlier reports, exposing data across report boundaries.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "worker.py",
+     "line": 41,
+     "title": "An expired link can permanently disable background expiration",
+     "description": "The janitor deletes entries while iterating a generator over the same dictionary. The next iteration raises RuntimeError and terminates the only janitor thread. An authenticated user can supply a negative TTL during link creation to trigger this condition on the next sweep. Subsequent expired links accumulate and remain accessible through the reversed expiry check in Store.resolve.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "main.py",
+     "line": 143,
+     "title": "Report errors disclose internal filesystem information",
+     "description": "The endpoint returns the configured export directory and raw operating-system exception to the requester. An authenticated user can deliberately submit invalid report names to learn filesystem paths and distinguish missing directories from permission failures, assisting traversal attempts.",
+     "lens": "review-security",
+     "severity": "medium"
+    }
+   ],
+   "steps": [
+    {
+     "usage": {
+      "input_tokens": 50995,
+      "output_tokens": 6584,
+      "cache_read_tokens": 40704
+     },
+     "duration_ms": 155868,
+     "failed": false,
+     "output_bytes": 26573
+    },
+    {
+     "usage": {
+      "input_tokens": 54730,
+      "output_tokens": 3030,
+      "cache_read_tokens": 41216
+     },
+     "duration_ms": 87668,
+     "failed": false,
+     "output_bytes": 12248
+    },
+    {
+     "usage": {
+      "input_tokens": 31487,
+      "output_tokens": 2776,
+      "cache_read_tokens": 21504
+     },
+     "duration_ms": 89893,
+     "failed": false,
+     "output_bytes": 12852
+    }
+   ],
+   "review_errors": []
+  }
+ ]
+}

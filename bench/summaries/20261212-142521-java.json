@@ -1,0 +1,758 @@
+{
+ "run": "20261212-142521",
+ "task": "code",
+ "target": "java",
+ "model": "gpt-6.3-astra",
+ "repeat": "1",
+ "rounds": [
+  {
+   "findings": [
+    {
+     "file": "src/linkd/Store.java",
+     "line": 41,
+     "title": "Resolving a live link deletes it and expired links remain usable",
+     "description": "The expiration condition is inverted. A request before expiresAt removes the link and returns null, permanently losing a valid link on its first lookup. A request after expiration increments the hit counter and returns the expired target.",
+     "lens": "review-bugs",
+     "severity": "critical"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 27,
+     "title": "Generated code collisions silently overwrite existing links",
+     "description": "create inserts an eight-character hexadecimal code without checking whether it already exists. The limited code space makes collisions increasingly likely as the store grows. A collision replaces an existing link, losing its target and statistics and redirecting its existing users to another destination.",
+     "lens": "review-bugs",
+     "severity": "critical"
+    },
+    {
+     "file": "src/linkd/Main.java",
+     "line": 32,
+     "title": "The server never establishes any usable sessions",
+     "description": "The server constructs an Authenticator with an empty session map. No startup code or HTTP handler calls issue or loads existing sessions, while every registered endpoint requires authentication. Consequently, a newly started server cannot successfully serve any authenticated request.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Authenticator.java",
+     "line": 50,
+     "title": "Token verification compares object identities",
+     "description": "The == operator compares String references. A token parsed from an HTTP header is a different object from the stored token even when their characters match, so valid credentials are rejected.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Authenticator.java",
+     "line": 90,
+     "title": "Missing or malformed Authorization headers crash request handling",
+     "description": "A missing header causes header.split to throw NullPointerException. A header containing only Bearer or another single word causes parts[1] to throw ArrayIndexOutOfBoundsException. Neither exception reaches the intended unauthorized response.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 28,
+     "title": "Creating the first link for an owner throws after inserting it",
+     "description": "quota.get(owner) returns null for a new owner. Adding one unboxes null and throws NullPointerException after links.put has already modified the store. The caller sees a failed creation while an inaccessible new link remains stored.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 72,
+     "title": "Partial pages use an end index beyond the list",
+     "description": "When fewer links remain than the requested page size, end becomes all.size() + 1. subList requires its exclusive end to be at most all.size(), so ordinary final pages throw IndexOutOfBoundsException. This also breaks reports containing between 1 and 999 links.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Worker.java",
+     "line": 46,
+     "title": "The janitor can terminate permanently while removing expired links",
+     "description": "The janitor removes entries directly from the HashMap while traversing its keySet with an enhanced for loop. If another entry remains to be visited, the iterator throws ConcurrentModificationException even with no other thread modifying the map. The uncaught exception terminates the janitor and stops future cleanup.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Main.java",
+     "line": 57,
+     "title": "Query parameters are never URL-decoded",
+     "description": "The parser stores raw encoded parameter names and values. A normally encoded target such as https%3A%2F%2Fexample.com fails the store's URL check, and encoded next destinations are sent to clients without decoding. Embedded query parameters consequently cannot be passed reliably.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Main.java",
+     "line": 165,
+     "title": "The stats endpoint divides by zero on an empty store",
+     "description": "hits / store.size() throws ArithmeticException before any links have been created or after the last link has been removed. The dashboard cannot retrieve statistics in either state.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 91,
+     "title": "Success percentages are truncated to zero or one hundred",
+     "description": "Both operands of used / links.size() are integers. Any nonzero fraction below one becomes zero before multiplication, so a store with nine followed links out of ten reports 0% instead of 90%.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 99,
+     "title": "Deleting and expiring links never releases owner quota",
+     "description": "delete removes the link but leaves its owner's count unchanged. The expiration removal paths in resolve, prune and the janitor also bypass quota accounting. Owners retain counts for links that no longer exist, and the dashboard accumulates stale entries.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Main.java",
+     "line": 180,
+     "title": "Unnamed reports are read from a different file than the one written",
+     "description": "exportCsv defaults a missing or empty name to links and writes links.csv. The handler ignores the returned path and passes the original name to readReport, which opens null.csv or .csv. A default report request therefore fails or returns an unrelated pre-existing file.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Export.java",
+     "line": 32,
+     "title": "CSV fields are written without escaping",
+     "description": "Targets and owners are concatenated directly with commas and newlines. A valid URL containing a comma adds a column, and quotes or line breaks can corrupt the record structure. archiveAll repeats the same serialization error at line 55.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Config.java",
+     "line": 117,
+     "title": "Invalid configurations pass validation and startup continues",
+     "description": "validate collects problems but always returns true. Main also ignores its return value at line 28. Invalid settings therefore reach service initialization despite the documented startup validation, including port zero, which can bind an unintended ephemeral port.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Config.java",
+     "line": 49,
+     "title": "Cache TTL milliseconds are treated as seconds",
+     "description": "LINKD_CACHE_TTL_MS is documented in milliseconds but is assigned directly to cacheTtlSeconds. Cache.set passes that value to Instant.plusSeconds, so a requested five-second lifetime of 5000 milliseconds lasts 5000 seconds.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Main.java",
+     "line": 156,
+     "title": "The quotas endpoint discards every owner's link count",
+     "description": "The endpoint promises per-owner counts but returns only the size of the quota map. For example, an owner with ten links and an owner with one link produce the response '2 owner(s)' without either count.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Authenticator.java",
+     "line": 51,
+     "title": "Session lifetime is never checked and expired sessions accumulate",
+     "description": "issue assigns a twelve-hour expiresAt, but verify returns a matching session regardless of its age. Expired sessions also remain in the map indefinitely unless explicitly revoked, so sessionCount includes dead sessions and issuance can grow memory without bound.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Authenticator.java",
+     "line": 62,
+     "title": "requireAdmin rejects every role",
+     "description": "A role cannot equal both admin and owner. At least one negated comparison is therefore always true, so even an admin session receives false.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Cache.java",
+     "line": 58,
+     "title": "Expired cache entries prevent warming",
+     "description": "peek checks only key presence. An expired entry that has not been swept still returns true, causing warm to skip the replacement. The following get removes the expired entry and returns a miss despite the warm operation.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Cache.java",
+     "line": 67,
+     "title": "Cache eviction ignores recency and evicts on replacements",
+     "description": "The first key returned by HashMap iteration has no relationship to entry.used, so frequently accessed entries can be evicted ahead of older ones. Updating an existing key at capacity also removes an unrelated entry before overwriting the existing key.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Cache.java",
+     "line": 100,
+     "title": "Cache sweep can throw while removing expired entries",
+     "description": "Removing directly from entries invalidates the keySet iterator. When an expired entry is removed before the final iteration, the next iterator access throws ConcurrentModificationException and leaves the sweep incomplete. This exception can also terminate the janitor.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Cache.java",
+     "line": 112,
+     "title": "Cache utilization loses fractional occupancy and crashes at zero capacity",
+     "description": "Integer division occurs before multiplication, so a cache containing 512 of 1024 entries reports 0% utilization. A zero limit is permitted by Config.validate and causes ArithmeticException here. Cache.set also retains one entry even when the limit is zero.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Config.java",
+     "line": 43,
+     "title": "Malformed timeout settings replace the working default with zero",
+     "description": "The exception handler announces that the default is being kept but assigns zero, which violates the positive timeout requirement. Integer.parseInt also rejects values outside the int range despite timeoutMillis being a long.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Config.java",
+     "line": 61,
+     "title": "LINKD_FETCH_LIMIT never changes the configured limit",
+     "description": "The positive parsed value is assigned back to its own local variable. Config.load consequently returns the default fetchLimit of 32 for every valid override.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Config.java",
+     "line": 81,
+     "title": "Configuration file read failures are silently treated as missing files",
+     "description": "loadFile suppresses every IOException. An existing file that cannot be read because of permission or filesystem errors therefore produces the same result as an intentionally absent file, allowing the service to use unintended settings without reporting the failure.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Export.java",
+     "line": 41,
+     "title": "File writers leak when a write fails",
+     "description": "exportCsv closes its FileWriter only after a successful write. An IOException during writing skips close and leaves the descriptor open. archiveAll and appendAudit have the same failure path at lines 53 and 77, allowing repeated storage failures to exhaust file descriptors.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Export.java",
+     "line": 69,
+     "title": "Snapshot publication can silently fail",
+     "description": "File.renameTo returns false on failure, and its result is discarded. In particular, /tmp and the destination directory can reside on different filesystems. writeSnapshot then returns successfully while snapshot.json remains absent or stale.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Export.java",
+     "line": 68,
+     "title": "Snapshot writes do not provide the promised crash durability",
+     "description": "Files.write closes the file without forcing its data to stable storage. The subsequent rename also has no directory durability step. A system crash after the method returns can therefore lose the newly published snapshot despite the stated durability guarantee.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Link.java",
+     "line": 28,
+     "title": "Code-based equality has no matching hashCode implementation",
+     "description": "Two Link instances with the same code compare equal but inherit identity-based hash codes. A HashSet can retain both instances, and a HashMap lookup using an equal Link can miss an existing key, contradicting the documented collection behavior.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Main.java",
+     "line": 35,
+     "title": "A listener startup failure leaves the process running",
+     "description": "The non-daemon janitor starts before HttpServer.create binds the port. If binding fails because the address is already in use, main throws while the janitor continues looping, leaving a live process that serves no requests.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Main.java",
+     "line": 86,
+     "title": "Invalid numeric request parameters escape the HTTP error handling",
+     "description": "TTL parsing occurs before the IllegalArgumentException handler, and offset and size parsing at lines 106\u2013107 has no handler. A nonnumeric or overflowing value throws NumberFormatException and aborts the exchange instead of returning a client error.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 22,
+     "title": "Missing targets cause an uncaught null dereference",
+     "description": "POST /links passes fields.get(\"target\") directly to create. When target is absent, startsWith throws NullPointerException, which bypasses the handler's IllegalArgumentException response.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Main.java",
+     "line": 118,
+     "title": "Redirect handling crashes on missing codes and changes valid codes",
+     "description": "A request without code calls toLowerCase on null. For supplied codes, lowercasing also changes case-sensitive values accepted by Store.validateCode through rename and importAll. An imported code such as AbCd cannot be resolved as stored and may resolve to a different lowercase link.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Main.java",
+     "line": 143,
+     "title": "Permanent redirects bypass subsequent click counting",
+     "description": "The email tracking endpoint returns a cacheable 301 redirect. Clients can reuse that redirect for later clicks without contacting the server, so metrics.addResolved does not count every click as documented.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Main.java",
+     "line": 179,
+     "title": "Reports silently omit links beyond the first thousand",
+     "description": "The report handler exports only store.page(0, 1000). Once the store exceeds 1000 links, the returned CSV excludes the remaining records without reporting truncation or providing a way to request the rest.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Main.java",
+     "line": 188,
+     "title": "CSV and plain-text responses are advertised as JSON",
+     "description": "respond unconditionally sets application/json. The report endpoint returns CSV, and several other handlers return unquoted text such as 'not found' or '2 link(s)'. Clients following the declared media type fail to parse these responses as JSON.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 52,
+     "title": "Rename validates the source twice and accepts invalid destinations",
+     "description": "The second validateCode call repeats from. A valid existing link can therefore be renamed to a null, empty, oversized or otherwise invalid code, violating the store's code constraints and potentially making it unreachable.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 70,
+     "title": "Pagination accepts negative bounds and overflowing ranges",
+     "description": "Negative offset or size values reach subList with invalid bounds. A positive offset combined with a sufficiently large size can overflow offset + size into a negative end index and bypass the upper-bound check. These values can be supplied through the listing endpoint.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 108,
+     "title": "The leaderboard returns the least followed links first",
+     "description": "Long.compare(a.hits, b.hits) sorts in ascending order. Taking the first n records consequently selects the lowest hit totals, so top(1) returns the least popular link.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 119,
+     "title": "Owner lookup performs substring matching",
+     "description": "contains returns links belonging to other owners whose names include the requested text. Looking up ann also returns joann, and looking up an empty string returns every non-null owner. A stored null owner also causes a null dereference.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 129,
+     "title": "findByCode compares String references instead of code values",
+     "description": "A separately constructed String containing the same code fails the == comparison, causing findByCode to return null for an existing link.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 145,
+     "title": "Extending a link can shorten its lifetime or revive an expired link",
+     "description": "extend replaces the deadline with now plus ttl without checking the existing expiration. Adding one hour to a link with ten days remaining reduces its lifetime to one hour, while an expired link becomes live again.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 153,
+     "title": "The quota snapshot exposes mutable store state",
+     "description": "quotas returns the actual quota map. A caller that clears or edits the documented snapshot changes the store's counts and can make subsequent quota calculations incorrect.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 163,
+     "title": "A failed batch import leaves partial changes in the store",
+     "description": "importAll validates and inserts each link immediately. If a later code is invalid, earlier inserts and overwrites remain visible despite the documented all-or-nothing behavior. An existing link can be lost even though the import reports failure.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 163,
+     "title": "Successful imports omit owner quota accounting",
+     "description": "importAll changes links without updating quota. Imported owners consequently have missing or understated counts, and replacing a code belonging to another owner leaves both owners' counts inconsistent.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 172,
+     "title": "Pruning multiple links can fail after a partial removal",
+     "description": "prune modifies links directly while traversing its keySet. Removing an expired entry before the final iteration invalidates the iterator and causes ConcurrentModificationException, leaving some expired links behind and preventing the removal count from being returned.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 192,
+     "title": "The all accessor exposes the backing links map",
+     "description": "The returned map is the store's actual mutable map. Callers can insert, replace or remove links without validation or quota updates. The janitor already uses this escape path to remove records directly.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 209,
+     "title": "Short hexadecimal random values crash code generation",
+     "description": "Long.toHexString does not pad positive values with leading zeroes. A random value below 0x10000000 produces fewer than eight characters, so substring(0, 8) throws StringIndexOutOfBoundsException during link creation.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Worker.java",
+     "line": 16,
+     "title": "The dashboard error counter can never increase",
+     "description": "Metrics declares errors and includes it in snapshot, but no method increments the field and the HTTP error paths never record failures. The stats endpoint consequently reports zero errors regardless of actual request failures.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Worker.java",
+     "line": 64,
+     "title": "Cache warming leaks worker pools and returns before completion",
+     "description": "Each nonempty warmCache call creates a fixed thread pool without shutting it down. Its non-daemon workers remain alive after completing their tasks, so repeated calls accumulate threads and can prevent JVM shutdown. The method also returns immediately after submission despite promising that all work has finished.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Worker.java",
+     "line": 77,
+     "title": "Target checking never probes destinations or stops at the first failure",
+     "description": "checkTargets only checks whether a string starts with https://. An unreachable HTTPS URL is reported as successful, and every remaining link is still inspected after a failure. A later null target can even throw instead of returning an earlier recorded failure.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Worker.java",
+     "line": 90,
+     "title": "Counting links for an unknown owner throws",
+     "description": "Map.get returns null when an owner has no quota entry. Returning that Integer as an int triggers NullPointerException instead of reporting that the owner has zero links.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Main.java",
+     "line": 35,
+     "title": "Failed server startup leaves the janitor running indefinitely",
+     "description": "The non-daemon janitor starts before HttpServer.create binds the listening socket. If the port is already occupied, main exits with an exception but the janitor continues sleeping and sweeping forever, keeping the failed service process alive.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Main.java",
+     "line": 44,
+     "title": "A blocked HTTP exchange stalls the entire server",
+     "description": "No executor is configured, so the default HttpServer executor handles requests on the dispatcher thread. A slow request or blocked response write prevents unrelated requests from being dispatched. The configured timeoutMillis is never applied to bound that wait.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Worker.java",
+     "line": 44,
+     "title": "Janitor traverses the live store map concurrently with request mutations",
+     "description": "The janitor iterates Store's unsynchronized HashMap while create, delete and resolve can modify it. A deletion between obtaining a key and looking it up on line 45 can produce a null dereference, and a structural modification during iteration can throw ConcurrentModificationException. Neither exception is caught, so cleanup stops permanently. The janitor's own removal on line 46 also invalidates its iterator when more entries remain.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Worker.java",
+     "line": 64,
+     "title": "Each cache warm-up leaks a fixed thread pool",
+     "description": "Every warmCache call creates a new executor and never shuts it down. After processing a nonempty batch, its non-daemon worker threads remain alive waiting for more tasks. Repeated calls accumulate idle threads and can prevent JVM termination.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Worker.java",
+     "line": 66,
+     "title": "warmCache returns before submitted cache updates finish",
+     "description": "The method discards every Future and returns immediately after submission despite promising completion. A caller can read the cache before a queued update runs, or delete an entry after warmCache returns only for a pending task to recreate it.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Worker.java",
+     "line": 36,
+     "title": "Concurrent janitor starts can launch duplicate workers or start the same thread twice",
+     "description": "startJanitor assigns and subsequently starts a shared static Thread without synchronization. If one caller assigns its thread and another replaces it before line 52, both callers can invoke start on the second thread, causing IllegalThreadStateException. Sequential repeated starts also leave multiple workers sweeping the same store.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Worker.java",
+     "line": 56,
+     "title": "Stopping the janitor neither awaits termination nor permits restart",
+     "description": "If stopJanitor runs during sleep, it returns immediately while the worker remains asleep for up to the full interval and then performs another sweep before checking running. Subsequent startJanitor calls create threads that immediately exit because running is never reset to true.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Worker.java",
+     "line": 23,
+     "title": "Created metrics lose concurrent increments",
+     "description": "addCreated increments a plain long outside the monitor used by snapshot. Two callers can read the same old value and both write the same incremented value. The synchronized snapshot also has no visibility guarantee for these unsynchronized writes.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Cache.java",
+     "line": 32,
+     "title": "Lazy cache initialization can return different singleton instances",
+     "description": "Two first callers can both observe instance as null, construct separate caches and return different objects. Entries populated through one reference are then invisible to callers holding the other, violating the process-wide cache contract.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Cache.java",
+     "line": 58,
+     "title": "Cache readers bypass the lock protecting mutable state",
+     "description": "peek and utilization read the HashMap without acquiring the monitor used by set, delete, get and sweep. A warm-up task can modify the map concurrently with these reads, producing stale membership or size results. Likewise, stats reads hits without synchronization while get increments it, so dashboard reads need not observe completed increments.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Cache.java",
+     "line": 90,
+     "title": "Cache warming can overwrite a newer entry between the presence check and insertion",
+     "description": "warm checks peek and calls set as separate operations. After warm observes a missing code, another thread can populate it with a newer target. The warming thread then overwrites that target with its older value and may evict another entry unnecessarily. Synchronizing peek alone would still leave this race.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Authenticator.java",
+     "line": 49,
+     "title": "Session verification races with issuance and revocation",
+     "description": "verify iterates an ordinary HashMap while issue and revoke mutate it without synchronization. A concurrent issuance or revocation can invalidate the iterator and throw ConcurrentModificationException, and there is no visibility guarantee that verification observes a completed revocation.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 45,
+     "title": "Concurrent resolutions lose link hits",
+     "description": "Two resolve calls reaching the increment for the same link can both read the same hits value and write back the same result. The link's recorded hit count then increases only once, and concurrent statistics and export readers have no guaranteed visibility of the updates.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 53,
+     "title": "Concurrent renames can overwrite a link after both destination checks pass",
+     "description": "Two callers renaming different source codes to the same unused destination can both pass containsKey, remove their respective sources and put their links under the destination. The second put overwrites the first link, leaving one link lost despite both calls succeeding.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 163,
+     "title": "Concurrent readers can observe a partially imported batch",
+     "description": "importAll publishes links individually without excluding readers. A listing or janitor sweep can run after the first insertion and before the last, observing or modifying a partial batch despite the documented atomic import guarantee.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Main.java",
+     "line": 165,
+     "title": "Statistics combine hit totals and link counts from different store states",
+     "description": "The janitor can remove the last expired link after totalHits returns but before size is evaluated. The handler then divides by zero even though the store was nonempty when aggregation began. Removing only some links can similarly produce a ratio using mismatched populations.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Export.java",
+     "line": 30,
+     "title": "Concurrent CSV exports share a non-thread-safe date formatter",
+     "description": "SimpleDateFormat mutates internal calendar and formatting state during format. Concurrent exportCsv calls can overwrite that state while another call is formatting, producing incorrect report timestamps.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Export.java",
+     "line": 41,
+     "title": "Concurrent reports with the same name can overwrite each other's output",
+     "description": "Two exports using the same name open the same file for truncating writes. One can truncate or replace the other's content before it is read back, and overlapping writes can produce a mixed report. Main.report also separates writing and reading, allowing another writer to replace a completed report between those operations.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Export.java",
+     "line": 67,
+     "title": "Snapshot writers share a single temporary file",
+     "description": "All writeSnapshot calls use /tmp/linkd-snapshot.json, including calls targeting different directories. If writer A finishes writing and writer B overwrites the temporary file before A renames it, A can publish B's payload into A's directory. B's subsequent rename can fail because the temporary file is gone.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Main.java",
+     "line": 37,
+     "title": "The service accepts bearer credentials over plaintext HTTP",
+     "description": "The server binds to all interfaces using HttpServer without transport encryption. Anyone able to observe traffic between a client and the service can capture the Authorization header, including credentials that the server subsequently rejects.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Authenticator.java",
+     "line": 50,
+     "title": "Session verification ignores expiration and compares token references",
+     "description": "verify accepts the original token object even after its twelve-hour expiration, allowing a caller retaining that object to continue using an expired session. Conversely, an independently parsed HTTP token fails the reference comparison even when its contents match. Main also never issues a session, so authenticated HTTP handlers are currently unreachable.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Authenticator.java",
+     "line": 40,
+     "title": "Session issuance writes complete bearer tokens to stdout",
+     "description": "Every call to issue records the full credential alongside its owner. Anyone with access to collected application logs obtains the session secret without authenticating as its owner.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Authenticator.java",
+     "line": 35,
+     "title": "Session tokens use a predictable non-cryptographic generator",
+     "description": "Session credentials are generated from a single java.util.Random output. Its limited internal state makes subsequent credentials predictable to someone who observes generated tokens. This compromises the intended unguessability of issued sessions.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/linkd/Main.java",
+     "line": 100,
+     "title": "Link deletion does not enforce ownership",
+     "description": "The DELETE handler discards the authenticated identity when calling store.delete. Store removes the link solely by code, so any user admitted by authentication can delete another owner's known link. The current authentication failure masks this authorization defect.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Main.java",
+     "line": 83,
+     "title": "Link creation trusts a caller-supplied owner",
+     "description": "The POST handler obtains ownership from the query string even though it has an authenticated session. An admitted caller can attribute links to another account. Store inserts the link before updating its quota, so even a failed quota update leaves the forged ownership in memory.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Main.java",
+     "line": 151,
+     "title": "Administrator authorization trusts a client-controlled header",
+     "description": "The quota endpoint checks X-Admin instead of the authenticated session's role. Once authentication succeeds, an ordinary user can assert administrator status and retrieve the restricted owner count.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Main.java",
+     "line": 179,
+     "title": "Report generation exposes links belonging to other accounts",
+     "description": "The report handler exports a global page of links without checking the requesting user's ownership or administrative role. When the page succeeds, an authenticated ordinary user receives other owners' codes, destinations, identities and hit counts. The current authentication failure masks this disclosure.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Export.java",
+     "line": 27,
+     "title": "Report filenames permit directory traversal and file overwrite",
+     "description": "exportCsv incorporates a user-controlled name directly into a filesystem path. Parent-directory segments can escape the export directory, and FileWriter truncates an existing writable CSV at the resulting location. readReport repeats the unchecked path construction, while archiveAll has the same problem with owner names.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Export.java",
+     "line": 67,
+     "title": "The snapshot uses a predictable shared temporary file",
+     "description": "writeSnapshot writes to a fixed filename in /tmp without exclusive creation. On systems permitting the relevant symbolic-link operations, another local user can pre-create that path and redirect the snapshot write into a file writable by the service, causing unintended truncation or disclosure.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Export.java",
+     "line": 41,
+     "title": "Sensitive CSV exports do not enforce owner-only permissions",
+     "description": "FileWriter relies on inherited permissions and the process umask. With a typical 022 umask and a traversable export directory, other local users can read reports containing every owner's destinations and activity.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Export.java",
+     "line": 32,
+     "title": "Unescaped CSV fields allow spreadsheet formula injection",
+     "description": "The exporter concatenates user-controlled owner and target values directly into spreadsheet cells. A malicious owner value can be interpreted as a formula when support opens a report, and embedded delimiters can introduce additional cells. archiveAll also emits unescaped fields.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Main.java",
+     "line": 142,
+     "title": "The email redirect endpoint accepts arbitrary destinations",
+     "description": "The handler copies the next parameter directly into the Location header of a permanent redirect. An attacker can construct a trusted-service link that sends a user carrying valid authentication to an attacker-controlled destination once the authentication flow is functional.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 41,
+     "title": "The resolver serves expired links and deletes active ones",
+     "description": "The expiration comparison is reversed. A caller retaining an expired code can obtain its destination until cleanup removes it, while resolving a still-valid code removes it regardless of ownership. This undermines both expiry enforcement and the owner-only deletion restriction.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Store.java",
+     "line": 119,
+     "title": "Owner filtering includes records from other accounts",
+     "description": "byOwner uses substring matching. An account whose identifier is contained in another account's identifier receives both accounts' links when this method is used to retrieve its records. An empty identifier matches every non-null owner.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Authenticator.java",
+     "line": 76,
+     "title": "Password hashing uses unsalted single-pass SHA-256",
+     "description": "The password-storage helper produces identical hashes for identical passwords and permits inexpensive offline guessing by anyone who obtains the stored hashes. It also returns an empty credential value on algorithm failure.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/linkd/Main.java",
+     "line": 68,
+     "title": "Authentication failures reflect submitted credentials in response bodies",
+     "description": "A rejected Authorization token is copied into the 401 response. Because verification currently rejects independently parsed tokens, clients submitting genuine credentials also receive those secrets in error bodies that may be captured by client diagnostics or response logging.",
+     "lens": "review-security",
+     "severity": "medium"
+    }
+   ],
+   "steps": [
+    {
+     "usage": {
+      "input_tokens": 97769,
+      "output_tokens": 8223,
+      "cache_read_tokens": 81920
+     },
+     "duration_ms": 224962,
+     "failed": false,
+     "output_bytes": 32012
+    },
+    {
+     "usage": {
+      "input_tokens": 105993,
+      "output_tokens": 4043,
+      "cache_read_tokens": 91648
+     },
+     "duration_ms": 130123,
+     "failed": false,
+     "output_bytes": 13970
+    },
+    {
+     "usage": {
+      "input_tokens": 83094,
+      "output_tokens": 3227,
+      "cache_read_tokens": 67200
+     },
+     "duration_ms": 106340,
+     "failed": false,
+     "output_bytes": 11806
+    }
+   ],
+   "review_errors": []
+  }
+ ]
+}

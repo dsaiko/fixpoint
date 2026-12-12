@@ -1,0 +1,348 @@
+{
+ "run": "20261212-142036",
+ "task": "design",
+ "target": "design",
+ "model": "gpt-6.3-astra",
+ "repeat": "1",
+ "rounds": [
+  {
+   "findings": [
+    {
+     "file": "DESIGN.md",
+     "line": 72,
+     "title": "Authentication failure permanently deletes unsynchronized edits",
+     "description": "A user who edits offline and changes their password on another device will receive a 401 when reconnecting. Wiping notes.db destroys the only copy of their pending edits. Signing in again cannot recover them from the server.",
+     "lens": "design-failure",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 61,
+     "title": "Concurrent offline edits are silently and irreversibly discarded",
+     "description": "Two devices can independently edit the same note while offline. Even with perfectly synchronized clocks, the later timestamp discards the other device's writing. Clock skew can also cause an older edit or deletion to overwrite newer work. The server retains no previous body from which to recover.",
+     "lens": "design-failure",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 49,
+     "title": "Clearing the outbox can acknowledge edits that were never sent",
+     "description": "The user or CLI can append an edit after the client assembles its POST and before the response arrives. Clearing the entire outbox removes that new edit even though the server never received it. Applying the response can also overwrite the newer local body.",
+     "lens": "design-failure",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 80,
+     "title": "Partial batch acceptance conflicts with whole-batch acknowledgment",
+     "description": "When row N fails validation, the server retains the preceding rows and returns a response. Lines 98\u2013100 define receipt of that response as acknowledgment of every edit in the batch, and the client clears the outbox. This loses the rejected edit and all unprocessed edits following it. Retrying the whole batch instead leaves the invalid row blocking progress indefinitely.",
+     "lens": "design-failure",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 133,
+     "title": "Restoring a nightly dump loses acknowledged edits and leaves clients ahead of the server",
+     "description": "A primary database loss immediately before the next backup can erase nearly a day of acknowledged edits. Clients have already removed those edits from their outboxes. Their cursors can also remain ahead of the restored database, so ordinary incremental sync cannot reconstruct the missing state.",
+     "lens": "design-failure",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 52,
+     "title": "Client timestamps used as cursors permanently omit late and equal-time changes",
+     "description": "A device can advance its cursor to time 100 before another device uploads an offline edit stamped 90 for a different note. The strictly newer query will never return that edit. Changes committed later with the same millisecond timestamp are also skipped, and a fast clock can suppress subsequent updates across the account.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 53,
+     "title": "An account-wide cursor cannot represent independent device progress",
+     "description": "If one device advances the account cursor while another remains offline, the second device subsequently requests changes after a position it has never applied. A new device can likewise start beyond the account's existing notes.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 24,
+     "title": "Random 32-bit note identifiers can alias unrelated notes",
+     "description": "Two offline devices can independently generate the same note ID within an account. The server's separate BIGSERIAL key cannot disambiguate subsequent edits referencing that client ID. At 500 notes per account across 50,000 accounts, roughly 1.45 within-account collision pairs are expected, making this a realistic fleet-wide failure.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 31,
+     "title": "Local edit durability and outbox insertion have no atomicity guarantee",
+     "description": "The design stores the local note and its outbound edit separately without specifying a shared transaction. A crash or disk-full error after updating the note but before appending the outbox row leaves a visible edit that will never be uploaded. Recovery only considers batches already present in the outbox.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 56,
+     "title": "Retries have no durable idempotency mechanism",
+     "description": "A server can commit a batch and lose the response, or keep processing after the client times out. The retry can reach another instance while the original request is still running. Neither request IDs nor unique client-note constraints are specified, so concurrent creates can produce duplicate rows and the server cannot reliably reproduce the original acknowledgment.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 32,
+     "title": "Full-body outbox snapshots can exhaust device storage while offline",
+     "description": "Each edit stores another complete, unbounded note body. A thousand edits to a 1 MiB note consume about 1 GiB before SQLite overhead. A prolonged offline session can therefore exhaust storage and prevent further saves precisely when the user has no server copy.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 46,
+     "title": "Unbounded sync requests and responses can make recovery impossible",
+     "description": "An accumulated outbox must fit in one JSON POST, and first sync must return every matching note in one response. Either side can exceed transport limits, available memory, or client timeouts. Retrying the same oversized request cannot make progress, and one oversized note can defeat a row-count limit.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 83,
+     "title": "Every incremental sync scans the entire notes table",
+     "description": "The only planned index is the BIGSERIAL primary key, which cannot support filtering by user_id and modified_at. Even an empty incremental sync must examine rows belonging to every account. With ten times as many users and the same polling frequency, both table size and request volume grow tenfold, creating approximately one hundred times the scan work.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 89,
+     "title": "Slow sync requests can exhaust server and database connections",
+     "description": "A blocked database operation or slow client can hold an HTTP request and transaction indefinitely. Clients independently time out and retry, creating additional work while earlier requests remain active. A limited number of stalled syncs can exhaust shared connections and prevent healthy users from syncing.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 58,
+     "title": "Identical retry schedules amplify regional outages",
+     "description": "Clients failing together retry at the same intervals and remain synchronized at the one-minute cap. The regional recovery scenario already brings all clients back together. Adding HTTP instances increases potential pressure on the shared Postgres database, so synchronized retries can prolong the outage after the original fault clears.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 147,
+     "title": "One client can monopolize shared sync capacity",
+     "description": "An authenticated client running a tight loop can repeatedly trigger full-table change queries and transactional writes without any request or concurrency limit. This can consume database capacity needed by unrelated accounts before support can intervene.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 128,
+     "title": "Rolling migrations assume old instances have already stopped",
+     "description": "Running migrations before starting the new version leaves old instances serving traffic against the migrated schema. An incompatible column removal or constraint change can immediately break those instances and prevent rollback. Unbounded in-flight requests further invalidate the assumption that deployment speed prevents overlap.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 139,
+     "title": "The sync schedule cannot meet the 30-second reconnect goal",
+     "description": "An already foregrounded application with no active retry can regain connectivity just after a timer fires and wait almost 15 minutes for its next sync. A pending retry can also wait a full minute. Suspended mobile clients have no stated bound until resume.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 156,
+     "title": "Account deletion leaves all note contents indefinitely recoverable",
+     "description": "Removing only the user row leaves the associated note bodies in Postgres with no guaranteed cleanup process or retention deadline. Deleted accounts continue consuming storage, and their content remains present in subsequent backups indefinitely.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 117,
+     "title": "Process-only health checks keep unusable instances in rotation",
+     "description": "An instance that loses its own database connectivity or exhausts its connection pool can continue returning 200 to every probe. Round-robin routing continues sending it requests even while other instances are healthy, causing avoidable failures and retries.",
+     "lens": "design-failure",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 123,
+     "title": "Endpoint metrics cannot diagnose missing notes or stalled replicas",
+     "description": "Aggregate request rate, 5xx rate, and latency cannot distinguish a quiet device from one stuck on authentication, validation, cursor advancement, or repeated successful responses that omit an edit. Without the device and batch history excluded at line 159, support cannot answer the stated missing-note question from dashboards.",
+     "lens": "design-failure",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 153,
+     "title": "Permanent tombstones make storage and first-sync costs grow with lifetime churn",
+     "description": "Deletion only sets a flag, so the design does not even guarantee that the uncapped body is removed. Every deleted note remains in both databases and is eligible for future first-sync responses. An account with few active notes can accumulate arbitrarily large storage and recovery costs.",
+     "lens": "design-failure",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 52,
+     "title": "Client timestamps can permanently exclude changes from synchronization",
+     "description": "A device can advance its cursor to timestamp 1000 before another device uploads an offline edit timestamped 900. The strict greater-than query will never return that edit to the first device. The same loss occurs when two changes share a millisecond and one arrives after the cursor advances. This also prevents deletion flags from converging.",
+     "lens": "design-data",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 61,
+     "title": "Conflict resolution irreversibly discards offline edits",
+     "description": "Two devices editing the same note offline can make independent changes. Last-writer-wins discards one complete body even with perfectly synchronized clocks. Clock skew can also cause an older edit to overwrite a newer one. Because the server retains only the latest body and the client clears acknowledged edits, the discarded writing cannot be recovered.",
+     "lens": "design-data",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 72,
+     "title": "Authentication failure deletes the only copy of unsynchronized notes",
+     "description": "A password change or corrupted refresh token can produce a 401 when a device reconnects after offline editing. Wiping notes.db destroys the pending outbox before it reaches the server. A subsequent first sync cannot reconstruct those edits.",
+     "lens": "design-data",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 49,
+     "title": "Clearing the entire outbox can erase edits made during synchronization",
+     "description": "The request contains a snapshot of the outbox, but acknowledgment clears the whole table. An edit appended while the request is in flight, including one written by the CLI sharing the database, was never transmitted and will nevertheless be removed. Applying the response can also overwrite the newer local body.",
+     "lens": "design-data",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 80,
+     "title": "Partial batch application conflicts with batch-wide acknowledgment",
+     "description": "When row N fails validation, the server retains the preceding rows and returns a response. Lines 98\u2013100 define receipt of that response as acknowledgment of every edit in the batch, and the client clears the outbox. The failing edit and any unprocessed suffix can therefore disappear without ever being stored on the server.",
+     "lens": "design-data",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 24,
+     "title": "Random 32-bit note identifiers cannot reliably distinguish offline creations",
+     "description": "Two devices can independently create different notes with the same client ID. The server's separate primary key does not disambiguate subsequent client lookups because the protocol provides no stable mapping or collision resolution. At 500 independently generated IDs per account across 50,000 accounts, roughly 1.45 same-account collision pairs are expected. A collision can merge unrelated notes or direct an edit or deletion to the wrong note.",
+     "lens": "design-data",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 133,
+     "title": "Restoring a nightly dump loses acknowledged edits and leaves clients ahead of the server",
+     "description": "A database loss immediately before the next dump can erase almost a day of acknowledged edits. Clients have already cleared those outbox entries and may hold cursors beyond the restored database state. The specified recovery procedure provides no way to detect the rollback or repopulate missing changes through incremental sync.",
+     "lens": "design-data",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 53,
+     "title": "An account-wide cursor cannot represent independent device progress",
+     "description": "Synchronization progress belongs to a particular replica. With one cursor per account, a device that completes sync can advance the watermark past changes another device has never received. A new or rebuilt device using that watermark can also skip existing notes during its first sync.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 31,
+     "title": "Local note updates and outbox writes have no atomicity guarantee",
+     "description": "The note table and outbox separately store the result of an offline edit, but the design does not require both writes to commit together. A crash after updating the note and before appending its outbox entry leaves a visible edit that will never be uploaded because sync reads only the outbox. The reverse ordering can transmit an edit absent from the local note table.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 56,
+     "title": "Retries lack a durable identity for previously committed operations",
+     "description": "A server can commit a batch and lose its response, after which another instance receives the same POST. The design has no operation ID, deduplication record, or uniqueness constraint on the client lookup ID. In particular, overlapping retries of a creation can produce multiple server rows under different BIGSERIAL keys, and the client cannot determine which operations were already committed.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 46,
+     "title": "Unbounded full-body batches can prevent an offline device from making sync progress",
+     "description": "Every edit stores a complete, unrestricted body and the entire accumulated outbox must travel in one request. A long offline editing session can produce a batch exceeding available device memory, storage, or request capacity. Retrying the identical batch cannot reduce its size, so even later small edits remain blocked. The unpaginated response creates the same problem during recovery.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 159,
+     "title": "The retained data cannot explain why a particular device is missing a note",
+     "description": "Endpoint-level rates and the latest note row cannot establish whether a device submitted an edit, received a change, encountered a conflict, or advanced past it. Overwriting superseded bodies and retaining no device or batch history removes the evidence needed to satisfy the dashboard-only support requirement on lines 14\u201315.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 156,
+     "title": "Account deletion leaves note contents permanently orphaned",
+     "description": "Removing the user row while retaining its notes leaves the full bodies in the live database without an owning account. The proposed cleanup job is optional and has no deadline, so account deletion has no guaranteed data-removal outcome.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 152,
+     "title": "Permanent tombstones retain unrestricted deleted note bodies",
+     "description": "Deletion changes only the flag, leaving the full body in both databases forever. Since bodies are unbounded, deleted rows are not necessarily small. Storage and first-sync transfer volume grow with all historical writing even after users delete it.",
+     "lens": "design-data",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 128,
+     "title": "Schema migrations assume incompatible application versions cannot overlap",
+     "description": "Running migrations before a rolling deployment changes the database while old instances can still serve requests. A fast rollout does not eliminate that interval, especially when sync requests have no timeout. A migration that removes or changes an existing field can break old readers or cause old writers to persist data with obsolete semantics.",
+     "lens": "design-data",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 65,
+     "title": "The wire format has no compatibility mechanism for semantic changes",
+     "description": "Additive JSON fields do not address changes to identifiers, cursor interpretation, deletion semantics, or required fields. Devices may return after long offline periods with queued edits using an older representation. Without a version or capability marker, the server cannot reliably distinguish those edits from current ones when their meanings diverge.",
+     "lens": "design-data",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 20,
+     "title": "The shared SQLite database has no schema ownership or upgrade protocol",
+     "description": "The desktop client and CLI independently create and open the same durable database, but no component owns schema initialization or migration. When the tools are upgraded separately, an older writer can encounter a newer schema or write outbox rows that omit newly required state. Concurrent startup also has no defined migration coordination.",
+     "lens": "design-data",
+     "severity": "medium"
+    }
+   ],
+   "steps": [
+    {
+     "usage": {
+      "input_tokens": 44824,
+      "output_tokens": 4197,
+      "cache_read_tokens": 37248
+     },
+     "duration_ms": 127312,
+     "failed": false,
+     "output_bytes": 17457
+    },
+    {
+     "usage": {
+      "input_tokens": 27215,
+      "output_tokens": 3205,
+      "cache_read_tokens": 21760
+     },
+     "duration_ms": 106120,
+     "failed": false,
+     "output_bytes": 14211
+    }
+   ],
+   "review_errors": []
+  }
+ ]
+}

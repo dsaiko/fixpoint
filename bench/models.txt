@@ -1648,3 +1648,35 @@ qwen/qwen4-35b-a3b
 # PANEL (same count as the ergo / glm-5.4 note above): in beam's seat 419 against
 # beam's 437 (+13 over sonnet + gpt-6.2-sol's 406) -- above ergo (417), below
 # glm-5.4 (423). NOT a seat.
+
+# GPT-6.3 Astra -- added 2026-12-12, released 2026-12-11. Agent file
+# config/agents/gpt-6.3-astra.yaml is gpt-6.2-astra.yaml with the model line
+# changed (codex-cli 0.177.1, ChatGPT Team auth, effort pinned `high`; catalog
+# default is `low`). Card $8 / $40 per MTok, $0.40 cached -- the same as 6.2 Astra
+# (launch coverage and OpenRouter's openai/gpt-6.3-astra; no openai.com page read).
+gpt-6.3-astra
+#
+# MEASURED 2026-12-12 on mediabox, full 8-target grid, 1 repeat, 0 errors, 0
+# contract failures, 0 timeouts, no quota refusals (14:17-14:44).
+#
+#   gpt-6.3-astra (high)  358/484  10th of 56  0.43M tok  3000s  ~$7.25  ~$0.020/pt
+#   gpt-6.2-astra (high)  320/484  19th        0.54M tok  2728s  ~$7.54
+#   gpt-6.2-sol   (high)  315/484  21st (seated)           5756s  ~$2.95
+#
+#   go 40  design 18  rust 51  java 54  typescript 48  csharp 48  cpp 49  python 50
+#
+# The best ChatGPT-route row by 38, +38 over 6.2 Astra on the same card and
+# clock. java 54/69 is the best ChatGPT-route java (6.2-sol 49); csharp 48/68
+# ends the route's C# weakness (6.2-sol 36). 121 unmatched findings over the
+# grid, level with 6.2-sol's 127; a skim of go's 18 reads as real issues and
+# near-duplicates of seeds, not noise.
+#
+# PANEL [claude-sonnet-5-5, gpt-6.2-sol, ollama-codex@beam] = 437 (parser
+# reproduced 406 / 437 before these were read):
+#   replaces gpt-6.2-sol 441 (+4) | replaces sonnet 432 | replaces beam 423
+#   4th seat 446 (+9) | head to head with 6.2-sol +59 / -16
+#   marginal over sonnet + beam: astra +28, 6.2-sol +24
+# In the ChatGPT seat it is +4 coverage at HALF the clock (3000s against
+# 6.2-sol's 5756s; a round waits for its slowest reviewer). Same payer and
+# harness, so no new subscription; the cost is quota -- 6.2 Astra ran ~2.5x
+# sol's per target on Team. Operator's call; not seated by this measurement.

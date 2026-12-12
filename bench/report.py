@@ -160,6 +160,10 @@ RATES = {
     # bench session reaches.
     "gpt-6.2-sol": (2.00, 10.00, 0.10),
     "gpt-6.2-astra": (8.00, 40.00, 0.40),
+    # GPT-6.3 Astra, released 2026-12-11: the same card as 6.2 Astra (launch
+    # coverage and OpenRouter, read 2026-12-12). Requests over 272K input tokens
+    # bill 2x; a bench session's own input is nowhere near that.
+    "gpt-6.3-astra": (8.00, 40.00, 0.40),
     # GPT-6 Astra, from developers.openai.com on 2026-09-05, the day the model
     # became reachable on ChatGPT-account auth. Fable-5-class list price, and
     # 2x the input of the gpt-5.6-sol it is benched against. Requests over 272K
