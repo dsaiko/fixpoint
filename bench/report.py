@@ -599,6 +599,7 @@ def agent_model(model, asof=None):
 MEASURED_RELEASE = {
     "deepseek-v4.1-flash:cloud": "deepseek-v4.1-flash, Sep 2026 release",
     "deepseek/deepseek-v4.1-flash-1017": "deepseek-v4.1-flash 1017, Oct 2026 release",
+    "ollama-direct@deepseek-v4.1-flash:1214-cloud": "deepseek-v4.1-flash 1214, Dec 2026 release",
 }
 
 

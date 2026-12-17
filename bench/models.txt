@@ -1680,3 +1680,31 @@ gpt-6.3-astra
 # 6.2-sol's 5756s; a round waits for its slowest reviewer). Same payer and
 # harness, so no new subscription; the cost is quota -- 6.2 Astra ran ~2.5x
 # sol's per target on Team. SEATED 2026-12-12 in 6.2-sol's place (config/defaults.yaml).
+
+# DeepSeek V4.1 Flash 1214, the 2026-12-14 checkpoint
+# (https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214), added 2026-12-17
+# on operator request. The tag has to be named: on that day `:cloud` still pointed
+# at the October build. Card $0.15 / $0.60 / $0.003 cached, 2x at peak (weekdays
+# 01-04 and 06-10 UTC).
+ollama-direct@deepseek-v4.1-flash:1214-cloud
+#
+# MEASURED 2026-12-17 on mediabox, full 8-target grid, 1 repeat, 0 errors, 0
+# contract failures, 0 timeouts.
+#
+#   1214 (Dec)  360/484  9th of 57  3119s  ~$0.48 at the standard card
+#   1017 (Oct)  346/484  (OpenRouter)
+#   Sep         312/484  (claude harness over ollama)
+#         go design rust java typescript csharp cpp python
+#   1214  44  14     46   54   48         50     55  49
+#   1017  37  20     45   52   49         41     54  48
+#   Sep   35  16     38   49   46         41     45  42
+# The three rows differ in route and harness as well as checkpoint, one run each,
+# so the gain is not all the checkpoint's. Part of the sweep ran in peak hours, so
+# the bill was above the standard-card figure.
+#
+# PANEL, first run per target, non-retired seeds:
+#   [claude-sonnet-5-5, gpt-6.3-astra] = 417
+#   + ollama-codex@beam 441 (+24) | + 1214 429 (+12) | + both 447
+#   1214 in astra's seat: 431. Alone it finds as much as beam (360 vs 357), but
+#   more of it is what the other two seats already find.
+# NOT a seat: it loses 12 in beam's, and as a 4th seat adds 6.

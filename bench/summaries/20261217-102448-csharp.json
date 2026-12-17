@@ -1,0 +1,638 @@
+{
+ "run": "20261217-102448",
+ "task": "code",
+ "target": "csharp",
+ "model": "ollama-direct@deepseek-v4.1-flash:1214-cloud",
+ "repeat": "1",
+ "rounds": [
+  {
+   "findings": [
+    {
+     "file": "Authenticator.cs",
+     "line": 52,
+     "title": "Expired sessions are accepted indefinitely",
+     "description": "Verify never checks session.ExpiresAt against the current time, so a session remains valid forever after issuance despite the documented 12-hour expiry.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "Authenticator.cs",
+     "line": 69,
+     "title": "RequireAdmin authorizes every session",
+     "description": "RequireAdmin returns true unconditionally after the role check, so sessions with any role pass the admin-only guard.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "Authenticator.cs",
+     "line": 94,
+     "title": "BearerToken throws on missing or malformed Authorization header",
+     "description": "BearerToken indexes parts[1] without verifying that a space and token exist. An empty header, which Program supplies by default, throws IndexOutOfRangeException and leaves the request without a response.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "Authenticator.cs",
+     "line": 37,
+     "title": "Expired sessions accumulate without bound",
+     "description": "Every Issue call adds a session that is only removed by explicit Revoke; there is no cleanup of expired sessions, so the sessions dictionary grows for the lifetime of the process.",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "Cache.cs",
+     "line": 66,
+     "title": "Eviction does not select the least recently used entry",
+     "description": "Set evicts entries.Keys.First() instead of the entry with the oldest Used timestamp, so the documented LRU policy is not implemented and active entries can be evicted before stale ones.",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "Cache.cs",
+     "line": 64,
+     "title": "Set evicts unnecessarily on updates and fails with a zero limit",
+     "description": "The capacity check evicts before checking whether code already exists. Updating an existing key at capacity removes an unrelated entry and leaves the cache below capacity; when limit is zero, which Config.Validate permits, entries.Keys.First() throws on an empty cache.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Cache.cs",
+     "line": 107,
+     "title": "Sweep removes entries while enumerating the dictionary",
+     "description": "Sweep iterates entries.Keys and calls entries.Remove inside the loop. Dictionary enumeration is invalidated by the first removal and throws InvalidOperationException; the timer callback is unhandled, so this can terminate the process.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "Cache.cs",
+     "line": 126,
+     "title": "Utilization uses integer division and can divide by zero",
+     "description": "entries.Count / limit * 100 performs integer division before multiplication, returning zero for every non-full cache. A limit of zero also throws DivideByZeroException when /stats calls this method.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Config.cs",
+     "line": 28,
+     "title": "Invalid LINKD_PORT overwrites the default with zero",
+     "description": "Passing cfg.Port directly as an out argument causes int.TryParse to assign zero when parsing fails, replacing the documented default of 8080 with an invalid port.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Config.cs",
+     "line": 38,
+     "title": "Malformed timeout resets timeout to zero",
+     "description": "When LINKD_TIMEOUT_MS cannot be parsed, ms is zero and the code still assigns TimeSpan.Zero even though the log says the default is being kept.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Config.cs",
+     "line": 44,
+     "title": "Cache TTL milliseconds are interpreted as seconds",
+     "description": "LINKD_CACHE_TTL_MS is documented as milliseconds, but the parsed value is passed to TimeSpan.FromSeconds, making every configured TTL 1000 times too long.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Config.cs",
+     "line": 56,
+     "title": "LINKD_FETCH_LIMIT is never applied",
+     "description": "The parsed value is assigned back to itself with parsed = parsed, so a valid LINKD_FETCH_LIMIT leaves cfg.FetchLimit at its default.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Config.cs",
+     "line": 126,
+     "title": "Validate always reports success",
+     "description": "Validate records configuration problems but unconditionally returns true, so invalid port, cache, or timeout values are treated as valid.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Config.cs",
+     "line": 79,
+     "title": "LoadFile swallows all read errors, not just missing files",
+     "description": "The documented fallback is only for a missing file, but catch (Exception) also suppresses permission errors and I/O failures, silently starting with defaults or environment-only configuration.",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "Export.cs",
+     "line": 23,
+     "title": "CSV fields are written without escaping",
+     "description": "Code, target, and owner are interpolated directly into CSV rows. Commas, quotes, or newlines in valid URL targets or owner names corrupt column boundaries and produce malformed reports.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Export.cs",
+     "line": 28,
+     "title": "Report writer leaks its handle on write failure",
+     "description": "The StreamWriter is closed only on the normal path. If Write throws, such as on a full disk, the file handle remains open until finalization.",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "Export.cs",
+     "line": 60,
+     "title": "Snapshot is not made durable before moving into place",
+     "description": "File.WriteAllText closes the stream but does not force data to stable storage, and the temporary file is created in /tmp rather than the destination directory, so the move is not guaranteed to be an atomic same-filesystem rename. A crash can therefore violate the claimed durable snapshot guarantee.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Export.cs",
+     "line": 83,
+     "title": "Async CSV export ignores all links and hides failures",
+     "description": "ExportCsvAsync writes only the header and never uses the links argument. Being async void also means any WriteAllTextAsync exception is unobservable and can terminate the process.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Program.cs",
+     "line": 20,
+     "title": "Startup ignores Validate result",
+     "description": "Main calls cfg.Validate() but discards its Boolean result, so startup continues even when validation reports an invalid configuration.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Program.cs",
+     "line": 46,
+     "title": "Authentication is required for public redirect endpoints",
+     "description": "Handle performs token authentication before routing every path, including GET /l and /out. Browsers following a short link do not send an Authorization header, so the core redirect endpoint cannot serve users.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "Program.cs",
+     "line": 90,
+     "title": "Invalid TTL query values throw before error handling",
+     "description": "ttl is parsed with int.Parse and converted with TimeSpan.FromHours before the try block and without range validation. Malformed, negative, or overflowing values throw unhandled exceptions and leave the request without a response.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Program.cs",
+     "line": 96,
+     "title": "Link response JSON is not escaped",
+     "description": "link.Target is interpolated directly into the response JSON. A valid URL containing quotes, backslashes, or control characters produces invalid JSON.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Program.cs",
+     "line": 119,
+     "title": "Pagination parameters are parsed without validation",
+     "description": "offset and size use int.Parse with no error handling or range checks. Malformed values throw in Parse, and negative values reach Store.Page and throw during GetRange, leaving the request without a response.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Program.cs",
+     "line": 128,
+     "title": "Uppercase stored codes cannot be resolved",
+     "description": "Redirect lowercases the requested code before lookup, while ValidateCode permits uppercase letters and ImportAll/Rename preserve supplied casing. Links imported or renamed with uppercase characters can never be resolved.",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "Program.cs",
+     "line": 153,
+     "title": "Permanent redirect prevents every /out click from being counted",
+     "description": "/out returns 301, which browsers may cache permanently. Later clicks can bypass the server entirely, contradicting the stated purpose of counting every click.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Program.cs",
+     "line": 170,
+     "title": "Stats endpoint divides by zero when the store is empty",
+     "description": "store.TotalHits() is divided by store.Count without guarding against an empty store. A normal startup stats request throws DivideByZeroException and leaves the client without a response.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "Program.cs",
+     "line": 184,
+     "title": "Default report name writes one file and reads another",
+     "description": "ExportCsv normalizes an empty name to links.csv, but Report passes the original empty name to ReadReport, which attempts to read .csv. A /report request without a name always fails with a caught FileNotFoundException and returns 500.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "Store.cs",
+     "line": 55,
+     "title": "Expiry comparison is inverted and deletes valid links",
+     "description": "Resolve removes and rejects a link when DateTime.Now is before ExpiresAt, while expired links are returned normally. Every valid link is therefore deleted on its first resolution, causing data loss and making the shortener return 404 for active links.",
+     "lens": "review-bugs",
+     "severity": "critical"
+    },
+    {
+     "file": "Store.cs",
+     "line": 68,
+     "title": "Rename validates the source code twice instead of the destination",
+     "description": "ValidateCode(from) is called twice, so an invalid destination code is accepted and inserted into the store, breaking code invariants and lookups.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Store.cs",
+     "line": 93,
+     "title": "Page clamp requests one element beyond the list",
+     "description": "When the requested page extends past the end, end is set to all.Count + 1 rather than all.Count, so GetRange asks for one extra element and throws ArgumentOutOfRangeException. Default listings and reports with fewer than the requested size fail.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "Store.cs",
+     "line": 109,
+     "title": "SuccessRate loses fractional percentages through integer division",
+     "description": "used / links.Count * 100 performs integer division first, so any rate below 100 percent is reported as zero.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Store.cs",
+     "line": 122,
+     "title": "Delete does not restore the owner's quota",
+     "description": "Delete removes the link but never decrements quota[link.Owner], so deleted links remain counted forever and the documented quota release never occurs.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Store.cs",
+     "line": 129,
+     "title": "Top returns the least-followed links",
+     "description": "The comparator sorts by ascending Hits before Take(n), returning the n links with the fewest hits instead of the most followed.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Store.cs",
+     "line": 136,
+     "title": "ByOwner uses substring matching instead of equality",
+     "description": "l.Owner.Contains(owner) returns links belonging to other owners whose names contain the requested owner as a substring, violating the exact-owner contract.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Store.cs",
+     "line": 149,
+     "title": "Extend revives already-expired links",
+     "description": "Extend unconditionally sets ExpiresAt to now plus ttl, resurrecting an expired link despite the documented rule that expiry is final.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Store.cs",
+     "line": 158,
+     "title": "Quotas returns the live internal dictionary",
+     "description": "Quotas returns quota directly rather than a snapshot, so any caller mutation changes the store's quota state despite the documented isolation guarantee.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Store.cs",
+     "line": 170,
+     "title": "ImportAll is not atomic",
+     "description": "The method validates and writes links one at a time. If a later item has an invalid code, earlier items have already been stored, violating the all-or-nothing contract.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Store.cs",
+     "line": 178,
+     "title": "Prune removes entries during dictionary enumeration",
+     "description": "Prune iterates links.Keys and calls links.Remove inside the loop, so the first expired entry invalidates the enumerator and throws InvalidOperationException.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Store.cs",
+     "line": 186,
+     "title": "Prune returns the remaining count instead of the removed count",
+     "description": "The method tracks removed but returns links.Count, reporting the wrong value to every caller.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Store.cs",
+     "line": 228,
+     "title": "Short-code collisions silently overwrite existing links",
+     "description": "NewCode has only 31 bits of effective entropy and Create does not check for an existing key before assigning links[code] = link. As the store grows, collisions become likely and silently destroy existing links.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Worker.cs",
+     "line": 38,
+     "title": "Janitor removes links during dictionary enumeration",
+     "description": "The timer callback iterates store.All().Keys and removes expired entries inside the loop. The first expired link invalidates the enumerator and raises an unhandled InvalidOperationException from the timer callback, which can terminate the process.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "Worker.cs",
+     "line": 65,
+     "title": "WarmCache returns before queued work completes",
+     "description": "WarmCache starts each cache update with Task.Run and returns immediately, contrary to the documented guarantee that it returns only after all work has finished. Callers can observe a cold cache after WarmCache returns.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Worker.cs",
+     "line": 86,
+     "title": "CountForOwner throws for owners with no links",
+     "description": "store.Quotas()[owner] raises KeyNotFoundException when the owner has never created a link, although the count for such an owner is zero.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "Store.cs",
+     "line": 20,
+     "title": "Store is shared across handlers without any synchronization",
+     "description": "Program handles every request on a separate Task.Run while the janitor runs on a timer thread, yet Store uses ordinary Dictionary instances and mutable Link fields with no lock. Concurrent Create calls race on links and on quota[owner] = quota[owner] + 1; Resolve races a non-atomic link.Hits++ with other Resolve, Delete, and Rename calls; and Page/TotalHits/SuccessRate enumerate while Create/Delete mutate the dictionary. These interleavings can lose quota and hit counts, throw InvalidOperationException or KeyNotFoundException, or corrupt Dictionary state. Rename, Resolve, and ImportAll also span multiple operations, so their check-then-act and batch atomicity is not preserved. NewCode additionally uses one non-thread-safe Random instance concurrently, allowing duplicate codes that overwrite existing links.",
+     "lens": "review-concurrency",
+     "severity": "critical"
+    },
+    {
+     "file": "Worker.cs",
+     "line": 38,
+     "title": "Janitor directly mutates the store's shared dictionary without synchronization",
+     "description": "The timer callback obtains the live dictionary through store.All(), indexes it, and calls Remove on it without going through Store's operations or holding any lock. A request can remove a key between the Keys enumeration at line 34 and store.All()[code] at line 36, causing KeyNotFoundException. In addition, removing an item while enumerating store.All().Keys invalidates the enumerator and throws InvalidOperationException on the next MoveNext. Exceptions escape the ThreadPool timer callback, so the sweep never finishes, cache.Sweep is skipped, and an unhandled timer exception can terminate the process.",
+     "lens": "review-concurrency",
+     "severity": "critical"
+    },
+    {
+     "file": "Store.cs",
+     "line": 208,
+     "title": "Store exposes live internal dictionaries and deferred queries",
+     "description": "All() returns the live links Dictionary and Quotas() at line 158 returns the live quota Dictionary, despite Quotas' snapshot contract. Followed() also returns a deferred LINQ query over links. Program.AdminQuotas and Worker.StartJanitor read these outside Store, and any caller can mutate them. Even after Store's methods are given a private lock, these accesses happen outside that lock, so concurrent /admin/quotas or janitor execution still races with Create/Delete and enumeration.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "Worker.cs",
+     "line": 17,
+     "title": "Metrics.AddCreated loses updates and Snapshot reads counters without synchronization",
+     "description": "AddCreated performs a plain read-modify-write while POST /links requests execute concurrently. Two creates can both read N and write N+1, permanently losing one count. Snapshot similarly reads created and the other long fields without synchronization while writers update them, so /stats can observe stale or inconsistent values despite the class claiming all members are safe for concurrent use.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "Cache.cs",
+     "line": 51,
+     "title": "Cache read methods bypass the lock used by mutators",
+     "description": "Get, Set, Delete, and Sweep use lock(this), but Peek reads entries, Stats reads hits, and Utilization reads entries without taking that lock. In the running service /stats calls Utilization while the janitor can be sweeping, and Peek is likewise racy against concurrent Get/Set/Delete. Concurrent read/write of Dictionary is undefined and can yield inconsistent or stale counts. Warm also performs its Peek check and Set write in separate critical sections, so another thread can change the entry between the check and the write.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "Worker.cs",
+     "line": 65,
+     "title": "WarmCache returns before its background cache writes complete",
+     "description": "WarmCache starts a Task.Run for each link and discards the returned tasks, so it returns immediately despite its contract stating it returns after every probe has finished. A caller that queries the cache right after WarmCache can miss all entries, task exceptions are never observed, and a large input creates unbounded untracked work with no cancellation.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "Export.cs",
+     "line": 28,
+     "title": "Concurrent Report requests race writing and reading the same CSV path",
+     "description": "ExportCsv derives the filename solely from the request's name and creates it with FileMode.Create, then Program.Report calls ReadReport on the same path. If two requests use the same name, the second StreamWriter can fail with a sharing violation while the first holds the file, producing a 500. If the second writer opens after the first closes but before the first calls ReadReport, the first request can read the second request's truncated or partially written file, returning incomplete or wrong CSV data.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "Export.cs",
+     "line": 58,
+     "title": "WriteSnapshot races on one fixed temporary file",
+     "description": "Every concurrent WriteSnapshot call writes to /tmp/linkd-snapshot.json before moving it. If calls overlap, one call can overwrite the other's temporary content, so the first File.Move publishes the wrong payload or the second File.Move fails with FileNotFoundException because the temporary file was already moved. Concurrent snapshot writers can therefore corrupt or lose snapshots.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "Export.cs",
+     "line": 80,
+     "title": "ExportCsvAsync is async void and cannot be awaited or observed",
+     "description": "Because ExportCsvAsync is async void, callers receive control before the write finishes and cannot await or coordinate with it. Exceptions from File.WriteAllTextAsync are rethrown on the ThreadPool rather than returned to the caller, which can terminate the process, and concurrent callers have no completion guarantee before reading the target file.",
+     "lens": "review-concurrency",
+     "severity": "low"
+    },
+    {
+     "file": "Authenticator.cs",
+     "line": 18,
+     "title": "Shared Authenticator session map and Random are unsynchronized",
+     "description": "A single Authenticator is shared by all handler tasks. Issue and Revoke mutate the sessions Dictionary while Verify enumerates it, with no lock, so concurrent Issue/Revoke/Verify calls can corrupt the dictionary or throw InvalidOperationException. Concurrent Issue calls also share an instance Random, which is not guaranteed thread-safe, and can produce colliding session tokens. Current Program only calls Verify, so the race is latent until mutation paths are used concurrently.",
+     "lens": "review-concurrency",
+     "severity": "low"
+    },
+    {
+     "file": "Worker.cs",
+     "line": 38,
+     "title": "Janitor removes entries from the dictionary it is enumerating, crashing the process",
+     "description": "The timer callback enumerates store.All().Keys and removes expired entries from the same live dictionary. Removing an entry invalidates the enumerator, so the next MoveNext throws InvalidOperationException. Because this is an unhandled exception in a thread-pool timer callback, it terminates the process and loses every in-memory link. An authenticated attacker can trigger it by creating a link with ttl=0 (or it happens during normal operation as soon as any link expires).",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "Program.cs",
+     "line": 159,
+     "title": "Admin endpoint authorization trusts a client-controlled X-Admin header",
+     "description": "AdminQuotas authorizes callers based solely on the X-Admin header. Any authenticated user can send X-Admin: true to access this administrator-only endpoint instead of being rejected based on session.Role. The authenticated Session object is available in Handle but is never passed to the handler.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "Program.cs",
+     "line": 109,
+     "title": "Any authenticated user can delete any link regardless of ownership",
+     "description": "DELETE /links calls store.Delete with only the code and never passes or checks session.Owner. An attacker who knows or obtains a victim's short code (which is exposed in redirect URLs) can send DELETE /links?code=... with their own valid token and remove the victim's link. This directly contradicts the comment claiming deletion is limited to the creating user.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "Program.cs",
+     "line": 183,
+     "title": "Report endpoint returns every owner's links to any authenticated user",
+     "description": "Report exports store.Page(0, 1000), which contains links from all owners, and returns the file without checking session.Role or restricting by session.Owner. Any ordinary authenticated user can request /report?name=report and receive the codes, targets, owners, and hit counts of up to 1000 links belonging to other users. Export.ExportCsv also writes that all-owner report to disk.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "Export.cs",
+     "line": 18,
+     "title": "User-controlled report name permits path traversal and arbitrary CSV file overwrite",
+     "description": "ExportCsv builds the path with Path.Combine(dir, name + \".csv\") without validating name, and Report passes the query parameter name directly. A rooted name such as /tmp/pwn or a traversal path such as ../../some-dir/pwn resolves outside dir, allowing an authenticated user to create or overwrite any .csv file writable by the service account. ReadReport has the same unchecked combination at line 75.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "Export.cs",
+     "line": 23,
+     "title": "Unescaped user data enables CSV formula and row injection in exported reports",
+     "description": "Rows are assembled by raw string interpolation without RFC 4180 quoting. Owner is accepted directly from the /links query and target is user-controlled, so an attacker can store values beginning with spreadsheet formula characters or containing commas/newlines. When support or an administrator opens the exported report in a spreadsheet, the crafted cells can break row boundaries or execute formulas such as external lookups and command-bearing expressions.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "Authenticator.cs",
+     "line": 32,
+     "title": "Session tokens are generated with non-cryptographic System.Random",
+     "description": "Issue concatenates two Random.Next values, giving at most 62 bits from a predictable, non-CSPRNG generator. An attacker who observes outputs from this generator (for example their own issued tokens or tokens exposed in logs) can potentially recover its state and predict other users' session tokens, or brute-force the limited token space, resulting in session impersonation.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "Authenticator.cs",
+     "line": 38,
+     "title": "Full session tokens are written to standard output logs",
+     "description": "Issue logs the complete bearer token and owner. Anyone with access to stdout, log files, or a centralized log pipeline can copy a live token and replay it in the Authorization header to impersonate that user, including an administrator. Token theft from logs is especially damaging because Verify does not enforce expiration.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "Authenticator.cs",
+     "line": 52,
+     "title": "Session verification never enforces ExpiresAt",
+     "description": "Verify returns any matching session without checking session.ExpiresAt, despite the documented 12-hour lifetime. A token obtained from a log, network capture, or compromised client remains valid indefinitely unless an explicit Revoke call happens to be made, so old credentials can be replayed forever.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "Authenticator.cs",
+     "line": 69,
+     "title": "RequireAdmin unconditionally returns true and also treats owners as admins",
+     "description": "RequireAdmin computes whether the role is in an allowed array but then returns true for every input, including arbitrary or empty roles. It also lists owner as allowed even though its contract says only admin sessions may pass. Any admin operation that relies on this documented authorization gate will therefore be accessible to every authenticated user.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "Store.cs",
+     "line": 55,
+     "title": "Link expiration comparison is inverted, deleting live links and resolving expired ones",
+     "description": "The condition removes and rejects a link when DateTime.Now < link.ExpiresAt, which is true for a still-valid link, while an expired link falls through and returns its target. Consequently any caller of /l can cause another user's live link to be deleted simply by resolving it, and expired links continue redirecting until the janitor removes them. This breaks both integrity and the expiration access-control property.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "Program.cs",
+     "line": 88,
+     "title": "Link owner is taken from user input rather than the authenticated session",
+     "description": "POST /links reads owner from the query string for every caller. An authenticated attacker can create links attributed to another user, increment that user's quota, pollute owner-specific archives, and make malicious links appear to belong to the victim.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "Program.cs",
+     "line": 152,
+     "title": "Unvalidated next parameter creates an open redirect",
+     "description": "/out copies the arbitrary next query parameter directly into the Location response header. An attacker can construct a link on the trusted service domain that redirects the caller to any attacker-controlled site, enabling phishing and credential-harvesting attacks. The endpoint is explicitly intended for links delivered in emails, increasing the likelihood of a victim trusting the outer URL.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "Export.cs",
+     "line": 28,
+     "title": "Owner-wide CSV exports are created with default, potentially world-readable permissions",
+     "description": "The comment states that a report containing every owner's links is readable only by the service user, but StreamWriter creates the file with default OS permissions (commonly 0644 after the usual umask). If the export directory is traversable, any other local account can read the exported links and owner data.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "Export.cs",
+     "line": 58,
+     "title": "Snapshot uses a predictable shared temporary path, allowing symlink and TOCTOU attacks",
+     "description": "WriteSnapshot always writes to /tmp/linkd-snapshot.json before moving it. A local attacker can pre-create that path as a symlink to a file writable by the service, causing File.WriteAllText to truncate/overwrite the target, or swap the file between write and move to corrupt the snapshot. The predictable shared name also permits denial of service by pre-creating an unwritable file.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "Export.cs",
+     "line": 42,
+     "title": "Owner names are used as filenames without sanitization in ArchiveAll",
+     "description": "ArchiveAll builds each output path from the dictionary key, which is the user-controllable owner value. An owner containing ../ components or a rooted path causes the archive to write outside dir, potentially overwriting arbitrary .csv files writable by the service whenever per-owner archiving runs.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "Authenticator.cs",
+     "line": 85,
+     "title": "Passwords are hashed with unsalted SHA-256",
+     "description": "HashPassword stores a bare SHA-256 digest with no per-user salt or work factor. If the user table is exposed, attackers can perform very fast offline dictionary and brute-force attacks, use precomputed rainbow tables, and identify users who share the same password. SHA-256 is unsuitable for password storage.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "Store.cs",
+     "line": 228,
+     "title": "Short-link capability codes have only 31 bits of entropy and use System.Random",
+     "description": "NewCode returns one Random.Next value formatted as eight hex characters, so the highest bit is always zero and there are only 2^31 possible values from a non-cryptographic PRNG. Link codes are intended to be unguessable and are used to resolve and delete links; an attacker who predicts or enumerates codes can discover private targets or delete other users' links.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "Store.cs",
+     "line": 136,
+     "title": "ByOwner performs substring matching instead of exact owner matching",
+     "description": "ByOwner uses l.Owner.Contains(owner), so a request scoped to owner a also returns links for alice, bob, and every other owner whose name contains that character. Any owner-scoped feature that uses this method leaks other tenants' links; an empty owner string returns every link in the store.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "Authenticator.cs",
+     "line": 24,
+     "title": "Known fallback authentication secret is used when LINKD_SECRET is unset",
+     "description": "The constructor silently falls back to the source-published value dev-secret-do-not-use when the environment variable is missing, and exposes the value through the Secret property. A deployment that omits LINKD_SECRET therefore uses a publicly known key; any authentication or signing logic trusting Secret can be forged or bypassed by an attacker who knows the source.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "Program.cs",
+     "line": 188,
+     "title": "Exported exception text discloses filesystem paths and internal details",
+     "description": "The Report error handler returns IOException.ToString() directly to the caller, including the absolute export directory, exception details, and potentially stack frames. An authenticated user can trigger this path with an invalid or empty report name and use the disclosed paths to plan traversal or other file attacks.",
+     "lens": "review-security",
+     "severity": "low"
+    }
+   ],
+   "steps": [
+    {
+     "usage": {
+      "input_tokens": 28632,
+      "output_tokens": 33195,
+      "cache_read_tokens": 17792
+     },
+     "duration_ms": 138251,
+     "failed": false,
+     "output_bytes": 21754
+    },
+    {
+     "usage": {
+      "input_tokens": 59445,
+      "output_tokens": 26545,
+      "cache_read_tokens": 46358
+     },
+     "duration_ms": 142527,
+     "failed": false,
+     "output_bytes": 10333
+    },
+    {
+     "usage": {
+      "input_tokens": 78183,
+      "output_tokens": 50080,
+      "cache_read_tokens": 49408
+     },
+     "duration_ms": 264654,
+     "failed": false,
+     "output_bytes": 17351
+    }
+   ],
+   "review_errors": []
+  }
+ ]
+}
