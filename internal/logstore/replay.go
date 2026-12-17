@@ -80,7 +80,7 @@ func (s *Store) Replay(role, agentName, promptName string, round int, prompt str
 	// it is the reason the recording must never be described as an exact capture.
 	line := append([]byte(agent.RedactSecrets(string(b))), '\n')
 
-	return appendLine(filepath.Join(s.runDir, model.ReplayName), line)
+	return s.appendLine(model.ReplayName, line)
 }
 
 // ReplayPath returns the recording's path, for reporting it to the operator. Same

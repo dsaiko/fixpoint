@@ -3,6 +3,7 @@
 package logstore
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -30,6 +31,12 @@ type Store struct {
 
 	mkdir    sync.Once // Step runs from parallel reviewer goroutines
 	mkdirErr error
+	// root is the claimed run directory, held open, and every write goes through it.
+	// The run directory usually sits inside the target, where a sandboxed coder can
+	// write: a symlink it plants there must not steer fixpoint, which runs outside the
+	// sandbox, into writing somewhere else. os.Root refuses a link that leaves the
+	// directory, and holding it open means replacing the directory changes nothing.
+	root *os.Root
 
 	// The journal is append-only and its sequence numbers must be gap-free, so
 	// concurrent appends serialize here rather than relying on O_APPEND ordering.
@@ -68,6 +75,7 @@ func (s *Store) ensureDir() error {
 		for i := 1; ; i++ {
 			err := os.Mkdir(s.runDir, 0o700)
 			if err == nil {
+				s.root, s.mkdirErr = os.OpenRoot(s.runDir)
 				return
 			}
 			if !os.IsExist(err) || i >= 1000 {
@@ -91,10 +99,25 @@ func (s *Store) roundDir(round int) (string, error) {
 		return "", err
 	}
 	dir := s.cfg.RoundPath(s.runDir, round, s.runTS.Format(s.cfg.TimestampFormat))
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := s.mkdirAll(dir); err != nil {
 		return "", err
 	}
 	return dir, nil
+}
+
+// rel is path relative to the run directory, the form s.root takes. Callers have
+// been through ensureDir.
+func (s *Store) rel(path string) (string, error) {
+	return filepath.Rel(s.runDir, path)
+}
+
+// mkdirAll is os.MkdirAll for a directory under the run directory.
+func (s *Store) mkdirAll(dir string) error {
+	rel, err := s.rel(dir)
+	if err != nil || rel == "." {
+		return err
+	}
+	return s.root.MkdirAll(rel, 0o700)
 }
 
 // writeArtifact writes one log file, first creating its parent directory
@@ -103,11 +126,15 @@ func (s *Store) roundDir(round int) (string, error) {
 // fail every write with ENOENT on the not-yet-existing subdirectory. Every
 // artifact write (Step, Prompt, Summary) goes through here so the mkdir and the
 // 0600 permission stay in one place.
-func writeArtifact(name string, content []byte) error {
-	if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
+func (s *Store) writeArtifact(name string, content []byte) error {
+	if err := s.mkdirAll(filepath.Dir(name)); err != nil {
 		return err
 	}
-	return os.WriteFile(name, content, 0o600)
+	rel, err := s.rel(name)
+	if err != nil {
+		return err
+	}
+	return s.root.WriteFile(rel, content, 0o600)
 }
 
 // stepFilename renders a per-step log path from logs.pattern, filling the
@@ -166,7 +193,7 @@ func (s *Store) Step(role, agentName, promptName string, round int, parsed any, 
 			content = []byte(raw) // Result.Raw already redacted this
 		}
 		name := s.stepFilename(dir, role, agentName, promptName, round, ext, ts)
-		if err := writeArtifact(name, content); err != nil {
+		if err := s.writeArtifact(name, content); err != nil {
 			return err
 		}
 	}
@@ -188,7 +215,7 @@ func (s *Store) Prompt(role, agentName, promptName string, round int, text strin
 	// on disk -- dropping `raw` must not leave secrets persisted elsewhere.
 	// The same material is repository-controlled, so it is also escaped: reading
 	// a prompt log back must not let the reviewed content drive the terminal.
-	return writeArtifact(name, []byte(agent.EscapeTerminalBlock(agent.RedactSecrets(text))))
+	return s.writeArtifact(name, []byte(agent.EscapeTerminalBlock(agent.RedactSecrets(text))))
 }
 
 // RunID identifies this run: the timestamp segment of its log directory, which is
@@ -234,7 +261,7 @@ func (s *Store) ReviewBody(text string) (string, error) {
 		return "", err
 	}
 	name := filepath.Join(s.runDir, "review-body.md")
-	if err := writeArtifact(name, []byte(agent.EscapeTerminalBlock(agent.RedactSecrets(text)))); err != nil {
+	if err := s.writeArtifact(name, []byte(agent.EscapeTerminalBlock(agent.RedactSecrets(text)))); err != nil {
 		return "", err
 	}
 	return name, nil
@@ -257,11 +284,13 @@ func (s *Store) RunState(name string, content []byte) (string, error) {
 		return "", err
 	}
 	final := filepath.Join(s.runDir, name)
-	tmp, err := os.CreateTemp(s.runDir, name+".*.tmp")
+	// O_EXCL under a random name, as os.CreateTemp does; os.Root has no CreateTemp.
+	tmpName := name + "." + rand.Text() + ".tmp"
+	tmp, err := s.root.OpenFile(tmpName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = os.Remove(tmp.Name()) }() // no-op once the rename succeeds
+	defer func() { _ = s.root.Remove(tmpName) }() // no-op once the rename succeeds
 	if _, err := tmp.WriteString(agent.RedactSecrets(string(content))); err != nil {
 		_ = tmp.Close()
 		return "", err
@@ -269,10 +298,7 @@ func (s *Store) RunState(name string, content []byte) (string, error) {
 	if err := tmp.Close(); err != nil {
 		return "", err
 	}
-	if err := os.Chmod(tmp.Name(), 0o600); err != nil {
-		return "", err
-	}
-	return final, os.Rename(tmp.Name(), final)
+	return final, s.root.Rename(tmpName, name)
 }
 
 // ScratchDir claims and returns a run-owned directory for transient working
@@ -284,7 +310,7 @@ func (s *Store) ScratchDir(name string) (string, error) {
 		return "", err
 	}
 	dir := filepath.Join(s.runDir, name)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := s.mkdirAll(dir); err != nil {
 		return "", err
 	}
 	return dir, nil
@@ -321,7 +347,7 @@ func (s *Store) Summary(sum *model.RunSummary) (string, error) {
 			content = []byte(agent.EscapeTerminalBlock(agent.RedactSecrets(renderSummaryMD(sum))))
 			mdPath = name
 		}
-		if err := writeArtifact(name, content); err != nil {
+		if err := s.writeArtifact(name, content); err != nil {
 			return "", err
 		}
 	}

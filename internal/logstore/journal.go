@@ -55,14 +55,14 @@ func (s *Store) Journal(typ string, round int, data any) error {
 	// and json.Marshal escapes any newline, so one event stays one line.
 	line := append([]byte(agent.RedactSecrets(string(b))), '\n')
 
-	return appendLine(filepath.Join(s.runDir, JournalName), line)
+	return s.appendLine(JournalName, line)
 }
 
-// appendLine appends one record and flushes it, reporting a close failure only when
+// appendLine appends one record to a file at the run root and flushes it, reporting a close failure only when
 // the write itself succeeded: on a filesystem that defers errors to close, dropping
 // it would report a record as durable when it never landed.
-func appendLine(path string, line []byte) (err error) {
-	f, ferr := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+func (s *Store) appendLine(name string, line []byte) (err error) {
+	f, ferr := s.root.OpenFile(name, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if ferr != nil {
 		return ferr
 	}

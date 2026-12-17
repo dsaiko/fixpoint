@@ -2987,6 +2987,12 @@ func (c *Config) validateCreate() error {
 	if len(c.Roles.Review.Agents) == 0 {
 		return errors.New("roles.review.agents: a create config needs the pool -- it is who proposes and critiques")
 	}
+	// fixed makes the pool inert, so ActiveAgents leaves it out and every check
+	// driven by that list (read-only, inherit_all, binary on PATH) skips the agents a
+	// create run is about to start.
+	if c.Roles.Review.Strategy == StrategyFixed {
+		return errors.New("roles.review.strategy: fixed runs only agents pinned to a lens, and a create config has no lenses; use all, or leave it unset")
+	}
 	return nil
 }
 
@@ -3172,6 +3178,11 @@ func (i Implement) validateReservedNames() error {
 // implement config -- the same inert-key refusal as refusePartialCreate.
 func (c *Config) refusePartialImplement() error {
 	i := c.Implement
+	// Refused rather than ignored: "plan only" reads as a promise that nothing is
+	// edited, and a fix run would go on to run its coder.
+	if i.PlanOnly {
+		return errors.New("-plan-only applies to an implement config, and this one has no roles.planner; to look without editing, use -review-only")
+	}
 	if i.MaxTasks != 0 || i.MaxFilesPerTask != 0 || i.MaxTaskAttempts != 0 ||
 		i.MaxVacuousFrac != 0 || i.MaxInfraTries != 0 || i.MaxRunDuration != 0 || i.MaxTaskBytes != 0 ||
 		i.MinFreeDisk != 0 || i.CleanCheck != "" || len(i.GitignoreSeed) > 0 ||

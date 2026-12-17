@@ -344,6 +344,10 @@ func attachReplay(ctx context.Context, o *orchestrator.Orchestrator, cfg *config
 		logf("refusing to run: -replay needs -review-only. A fix round edits the target and the recording holds the coder's reply but not its edits, so the gate would check an unedited tree and the round would commit nothing while the summary claimed a fix. Add -review-only to replay this run's review rounds.")
 		return false
 	}
+	if cfg.Review.Post {
+		logf("refusing to run: -replay cannot publish. Every reply comes from the recording, so no reviewer read this code and the verdict is not a review anybody produced. Drop -post / -post-if-approved; to publish the recorded run itself, use -post-run on it.")
+		return false
+	}
 	src, err := replay.Load(dir)
 	if err != nil {
 		logf("replay: %v", err)
@@ -615,7 +619,16 @@ func checkLiveOnly(ctx context.Context, o *orchestrator.Orchestrator, logf func(
 // It writes the refusal itself, the way flag writes its own: run treats every
 // error from parseArgs as a silent exit 2, because flag has already printed
 // whatever it rejected.
+//
+// An empty -sandbox is refused here for the same reason: it is what
+// -sandbox "$UNSET" passes, and past this point "" means "leave the bundle's
+// configuration alone", which without a sandbox.command is unconfined.
 func contradictoryFlags(fs *flag.FlagSet) error {
+	if f := fs.Lookup("sandbox"); f != nil && !flagUnset(fs, "sandbox") && strings.TrimSpace(f.Value.String()) == "" {
+		err := errors.New("-sandbox was given an empty value (an unset shell variable?); pass auto, builtin or off, or leave the flag out")
+		_, _ = fmt.Fprintln(fs.Output(), err)
+		return err
+	}
 	if !flagTrue(fs, "post") || !flagTrue(fs, "post-if-approved") {
 		return nil
 	}

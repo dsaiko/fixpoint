@@ -1586,6 +1586,7 @@ func TestValidateCreate(t *testing.T) {
 			c.Create.Object = ""
 		}, ""},
 		{"editor required", func(c *Config) { c.Roles.Editor = RoleRef{} }, "roles.editor: required"},
+		{"fixed strategy would hide the pool from validation", func(c *Config) { c.Roles.Review.Strategy = StrategyFixed }, "fixed runs only agents pinned"},
 		{"editor pairing", func(c *Config) { c.Roles.Editor.Prompt = "" }, "both agent and prompt"},
 		{"editor must be read-only", func(c *Config) {
 			a := c.Agents["ed"]

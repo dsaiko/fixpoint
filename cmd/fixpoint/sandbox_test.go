@@ -201,6 +201,32 @@ func TestSandboxUnknownPlaceholderIsRefused(t *testing.T) {
 	}
 }
 
+// -sandbox "$UNSET" must not read as "off".
+func TestSandboxEmptyValueIsRefused(t *testing.T) {
+	for _, v := range []string{"", " "} {
+		var buf bytes.Buffer
+		if got := run([]string{"-sandbox", v, "-check"}, &buf, &buf); got != 2 {
+			t.Errorf("run(-sandbox %q) = %d, want the usage refusal 2", v, got)
+		}
+		if !strings.Contains(buf.String(), "empty value") {
+			t.Errorf("the refusal does not say what is wrong:\n%s", buf.String())
+		}
+	}
+}
+
+// -plan-only promises that nothing is edited; a fix config cannot keep it.
+func TestPlanOnlyIsRefusedOutsideImplement(t *testing.T) {
+	f := newFixture(t)
+	cfg := f.configFile("directory", "", "  max_iterations: 1")
+	var buf bytes.Buffer
+	if got := run([]string{"-config", cfg, "-plan-only"}, &buf, &buf); got == 0 || !strings.Contains(buf.String(), "applies to an implement config") {
+		t.Errorf("run() = %d, want the refusal:\n%s", got, buf.String())
+	}
+	if got := f.invocations(); got != 0 {
+		t.Errorf("the refused run invoked %d agent(s)", got)
+	}
+}
+
 // FIXPOINT_SANDBOX sets the default; a typed -sandbox, including -sandbox off,
 // overrules it for one invocation.
 func TestSandboxSettingFlagOverrulesTheEnvironment(t *testing.T) {

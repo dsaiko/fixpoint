@@ -2519,7 +2519,11 @@ func (o *Orchestrator) checkFixTrust() error {
 	// that cannot edit anything -- the same shape the create pipeline hit on its
 	// first live run (review run 20260818-234734). Checked here rather than at
 	// the call site so Ping's use of this gate inherits the exemption too.
-	if o.cfg.Implement.PlanOnly {
+	//
+	// IsImplement is half the condition, not decoration: only the implement
+	// pipeline reads PlanOnly, so on any other fix config the flag skipped this
+	// gate and the coder ran anyway.
+	if o.cfg.IsImplement() && o.cfg.Implement.PlanOnly {
 		return nil
 	}
 	switch o.cfg.Target.Mode {
@@ -4190,6 +4194,10 @@ func (o *Orchestrator) fix(ctx context.Context, rec *model.RoundRecord, history 
 	}
 	o.phasef("FIX %s  %s", fixSubject(active), firstLineOf(fixTitle(active)))
 	o.logf("%s starting on %d issue(s) (prompt %s)", label, len(active), logstore.SizeDesc(len(text)))
+	mark, err := o.collector.MarkHead(ctx)
+	if err != nil {
+		return false, nil, err
+	}
 	res := o.runAgent(ctx, label, "fix", coder.Agent, promptName, rec.Round, text)
 	var out model.FixOutput
 	runErr := res.Err
@@ -4244,6 +4252,12 @@ func (o *Orchestrator) fix(ctx context.Context, rec *model.RoundRecord, history 
 		fixEv.Error = runErr.Error()
 	}
 	o.journal(model.EvFixFinished, rec.Round, fixEv)
+	// Before anything below reads the tree: the salvage, the stash and the caller's
+	// clean check all ask what is UNCOMMITTED, and a session that committed its own
+	// work answers "nothing" to every one of them.
+	if err := o.reclaimCoderCommits(ctx, rec.Round, label, mark); err != nil {
+		return false, nil, err
+	}
 	// A context cancellation (e.g. Ctrl-C) is the user asking to stop, not a
 	// salvageable coder failure: committing the coder's edits would defy that
 	// request. This holds even when the coder returned valid output (runErr ==
@@ -4268,6 +4282,27 @@ func (o *Orchestrator) fix(ctx context.Context, rec *model.RoundRecord, history 
 		return salvaged, nil, err
 	}
 	return false, replies, nil
+}
+
+// reclaimCoderCommits takes back commits a coder session made itself. The work is
+// kept, staged, so it meets the same verify gate, commit message and record as any
+// other edit; left in place it would sit in the branch unverified and appear in no
+// report. The implement pipeline does the same in checkInvariants.
+//
+// A session that switched branches or rewrote history is an error, and nothing is
+// reset: there is no base to go back to that fixpoint can vouch for.
+//
+// It runs even when ctx is canceled, because the interrupt path that follows stashes
+// only what is uncommitted.
+func (o *Orchestrator) reclaimCoderCommits(ctx context.Context, round int, label string, mark target.HeadMark) error {
+	moved, err := o.collector.ReclaimCommits(context.WithoutCancel(ctx), mark)
+	if err != nil {
+		return fmt.Errorf("round %d: %s: %w", round, label, err)
+	}
+	if moved {
+		o.logf("WARNING: %s committed its own work; the commits were soft-reset and the changes go through the gate like any other edit", label)
+	}
+	return nil
 }
 
 // discardFailedFix handles a failed coder in a round nothing follows -- the
@@ -4909,6 +4944,10 @@ func (o *Orchestrator) fixVerification(ctx context.Context, rec *model.RoundReco
 	if err := o.logs.Prompt("fix", coder.Agent, lens, rec.Round, text); err != nil {
 		o.logf("WARNING: failed to write the verification-correction prompt: %v", err)
 	}
+	mark, err := o.collector.MarkHead(ctx)
+	if err != nil {
+		return err
+	}
 	res := agent.Run(ctx, a, text, o.cfg.Target.Path)
 	var out model.FixOutput
 	parseErr := agent.ExtractJSON(res.Stdout, "fix", &out)
@@ -4935,7 +4974,7 @@ func (o *Orchestrator) fixVerification(ctx context.Context, rec *model.RoundReco
 	} else if parseErr != nil {
 		o.logf("round %d: verification-correction output was unparseable: %v", rec.Round, parseErr)
 	}
-	return nil
+	return o.reclaimCoderCommits(ctx, rec.Round, lens, mark)
 }
 
 // decideVerdict computes a review run's conclusion and records it on the summary.
@@ -5940,6 +5979,13 @@ func (o *Orchestrator) postReview(ctx context.Context, sum *model.RunSummary, bo
 	// Which of the two flags asked for this, so a refusal names the one the
 	// operator actually typed rather than one they did not pass.
 	askedBy := o.postFlagName()
+	// cmd/fixpoint refuses -replay with a posting flag at startup; this is the same
+	// rule for a caller that does not come through it. -post-run refuses the
+	// finished replay for the same reason (unreplayable in cmd/fixpoint/postrun.go).
+	if o.replay != nil {
+		sum.ReviewPostSkipped = "a replayed review is never published"
+		return fmt.Errorf("%s was given but this run replays %s: no reviewer read this code, so its verdict is not a review anybody produced", askedBy, o.replayDir())
+	}
 	if o.cfg.Target.Mode != config.ModePR || o.cfg.Target.PR <= 0 {
 		sum.ReviewPostSkipped = askedBy + " was given but this run reviews no pull request"
 		o.logf("WARNING: %s was given but this run reviews no pull request; the review is in %s", askedBy, sum.ReviewBody)

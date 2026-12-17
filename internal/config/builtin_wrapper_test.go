@@ -385,6 +385,32 @@ func TestBuiltinWrapperHidesTreesSymlinkedFromHome(t *testing.T) {
 	}
 }
 
+// One unreadable directory in $HOME makes find fail; the links it did list must
+// still hide their trees.
+func TestBuiltinWrapperHidesLinkedTreesDespiteAnUnreadableDirectory(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root reads every directory")
+	}
+	o := newOutsideRig(t)
+	locked := filepath.Join(o.home, "locked")
+	if err := os.Mkdir(locked, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+	out, err := o.probe(t, "ro")
+	if err != nil {
+		t.Fatalf("wrapper failed: %v\n%s", err, out)
+	}
+	for _, leak := range []string{"LEAK-b", "LIST-b"} {
+		if strings.Contains(out, leak) {
+			t.Errorf("%s -- the linked tree is visible:\n%s", leak, out)
+		}
+	}
+	if !strings.Contains(out, "could not be searched") {
+		t.Errorf("the incomplete search is silent:\n%s", out)
+	}
+}
+
 // FIXPOINT_SANDBOX_HIDE hides what no symlink in $HOME leads to.
 func TestBuiltinWrapperHidesTheOperatorsExtraPaths(t *testing.T) {
 	o := newOutsideRig(t)

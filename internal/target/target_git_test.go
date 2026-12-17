@@ -152,6 +152,18 @@ func TestGitClean(t *testing.T) {
 	}
 }
 
+// status.showUntrackedFiles=no hides untracked files from a bare git status, but
+// not from the `git add -A` a round commit runs.
+func TestGitCleanSeesUntrackedFilesTheConfigHides(t *testing.T) {
+	repo := gitRepo(t)
+	git(t, repo, "config", "status.showUntrackedFiles", "no")
+	writeFile(t, repo, "users-own.txt", "x")
+	clean, err := New(config.Target{Path: repo}).GitClean(t.Context())
+	if err != nil || clean {
+		t.Fatalf("clean=%v err=%v, want dirty", clean, err)
+	}
+}
+
 func TestPrepareAndCollectGitDiff(t *testing.T) {
 	repo := gitRepo(t)
 	c := New(config.Target{Mode: "git-diff", Path: repo, BaseRef: "HEAD"})

@@ -1180,8 +1180,13 @@ func matchAny(res []*regexp.Regexp, path string) bool {
 // GitClean reports whether the working tree has no uncommitted changes.
 // Paths in exclude (repo-relative) are ignored, so e.g. the run's own logs
 // directory does not count as dirt.
+//
+// --untracked-files is spelled out because status.showUntrackedFiles=no, a common
+// setting for a large tree, hides untracked files from a bare status. Commit's
+// `git add -A` ignores that setting, so the operator's own files would pass this
+// check unseen and land in a round commit.
 func (c *Collector) GitClean(ctx context.Context, exclude ...string) (bool, error) {
-	args := append([]string{"status", "--porcelain", "--"}, pathspec(exclude)...)
+	args := append([]string{"status", "--porcelain", "--untracked-files=normal", "--"}, pathspec(exclude)...)
 	out, err := c.git(ctx, args...)
 	if err != nil {
 		return false, err
@@ -2049,6 +2054,47 @@ func (c *Collector) DiscardClean(ctx context.Context) error {
 		return fmt.Errorf("clean: %w: %s", err, out)
 	}
 	return nil
+}
+
+// HeadMark is where HEAD stood at one moment: the commit, and the branch it was
+// on ("" when detached).
+type HeadMark struct{ SHA, Branch string }
+
+// MarkHead records HEAD before a session that must not move it.
+func (c *Collector) MarkHead(ctx context.Context) (HeadMark, error) {
+	sha, err := c.HeadSHA(ctx)
+	if err != nil {
+		return HeadMark{}, err
+	}
+	out, err := c.git(ctx, "symbolic-ref", "--quiet", "HEAD")
+	if err != nil && !detachedHEAD(err) {
+		return HeadMark{}, fmt.Errorf("read the checked-out branch: %w", err)
+	}
+	return HeadMark{SHA: sha, Branch: strings.TrimSpace(out)}, nil
+}
+
+// ReclaimCommits undoes commits made on top of mark, keeping their changes in the
+// index and worktree, and reports whether there were any. A different branch, or a
+// HEAD that does not descend from mark, is an error and nothing is changed: a reset
+// there would move a ref fixpoint does not own.
+func (c *Collector) ReclaimCommits(ctx context.Context, mark HeadMark) (bool, error) {
+	now, err := c.MarkHead(ctx)
+	if err != nil {
+		return false, err
+	}
+	if now == mark {
+		return false, nil
+	}
+	if now.Branch != mark.Branch {
+		return false, fmt.Errorf("the session switched HEAD from %q to %q; inspect the repository by hand", mark.Branch, now.Branch)
+	}
+	if mark.SHA == "" || now.SHA == "" {
+		return false, fmt.Errorf("the session moved HEAD from %q to %q with no common base; inspect the repository by hand", mark.SHA, now.SHA)
+	}
+	if _, err := c.git(ctx, "merge-base", "--is-ancestor", mark.SHA, now.SHA); err != nil {
+		return false, fmt.Errorf("the session rewrote history: HEAD moved from %.12s to %.12s, which does not descend from it; inspect the repository by hand: %w", mark.SHA, now.SHA, err)
+	}
+	return true, c.ResetSoft(ctx, mark.SHA)
 }
 
 // commitStaged commits whatever is already in the index, returning the new SHA. It

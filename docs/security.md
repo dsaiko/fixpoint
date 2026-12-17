@@ -294,6 +294,12 @@ material cannot put a file, with its read-only mode under test
 The shipped codex agents declare `when_sandboxed`, so their own sandbox is
 switched off only inside it.
 
+The logs directory normally sits inside the target, so a coder in the sandbox can
+change files there. fixpoint writes its artifacts from outside the sandbox and
+refuses to follow a symlink that leads out of the run directory. If a directory in
+`$HOME` cannot be searched, the links found elsewhere still hide their trees and the
+wrapper prints a warning.
+
 What it leaves open, beyond what every wrapper leaves open: the network; what is
 readable outside `$HOME` that no symlink in `$HOME` leads to and
 `FIXPOINT_SANDBOX_HIDE` does not name (on Linux what your user can read, read-only;

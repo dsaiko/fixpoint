@@ -131,6 +131,21 @@ func TestReplayRefusesAFixRun(t *testing.T) {
 	}
 }
 
+// No reviewer read the code in a replay, so its verdict must not reach a forge.
+func TestReplayRefusesToPublish(t *testing.T) {
+	for _, flag := range []string{"-post", "-post-if-approved"} {
+		f := newFixture(t)
+		cfg := f.configFileWithLogs("directory", "", "  review_only: true", "  replay: true\n")
+		var buf bytes.Buffer
+		if got := run([]string{"-config", cfg, "-review-only", flag, "-replay", t.TempDir()}, &buf, &buf); got != 1 {
+			t.Errorf("%s: run() = %d, want 1 (refusal)", flag, got)
+		}
+		if !strings.Contains(buf.String(), "-replay cannot publish") {
+			t.Errorf("%s: the refusal does not say why:\n%s", flag, buf.String())
+		}
+	}
+}
+
 // The refusal for a recording that does not exist has to name the switch that
 // would have produced one, because the cause is a setting on the run that is
 // already over.
