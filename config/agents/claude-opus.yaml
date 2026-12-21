@@ -10,6 +10,11 @@
 # kept every other role. bench/results.csv still records the old name for the
 # August baseline rows, and bench/report.py's AGENT_RENAMES maps it here.
 #
+# Opus 5.5 -> Opus 5.6 on 2026-12-21, its release day: 391/484 against 371 on the
+# reviewer bench, at the same rate card. The bench measures finding defects, not
+# judging or planning, so this rests on the generation being better at the former.
+# To revert, put `claude-opus-5-5` back on the model line.
+#
 # The history below is from when this file was the reviewer seat.
 #
 # Opus 5 -> Opus 5.5 on 2026-09-22, on a full 8-target bench grid (bench/models.txt
@@ -27,11 +32,10 @@
 # 40-57% of these two bills. The direction survives the correction and the seat
 # does not rest on the magnitude, but the magnitude published today is overstated.
 #
-# To revert, put `claude-opus-5` back on the line below: it is still measured, and
-# nothing else in this file changes. Effort stays `high` so the model is the only
+# Effort stays `high` so the model is the only
 # variable, which is also what makes the bench rows comparable. Changing the model
 # line here changes the judge, triage and planner -- not the panel.
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: high # low | medium | high | xhigh | max
 command:
   - claude

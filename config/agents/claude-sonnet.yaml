@@ -1,13 +1,19 @@
-# The panel's Anthropic reviewer seat: Sonnet 5.5, since 2026-10-08.
+# The panel's Anthropic reviewer seat: Sonnet 5.6 since 2026-12-21, Sonnet 5.5
+# from 2026-10-08.
 # Exact model id, not the `sonnet` alias -- see claude-coder.yaml.
 #
 # Split out of what was `claude` (now claude-opus.yaml), which used to be BOTH this
 # seat and every deciding role. Only the seat moved; the judge, triage, planner and
-# design editor stay on Opus 5.5 in claude-opus.yaml, and the coder in
+# design editor stay on Opus in claude-opus.yaml, and the coder in
 # claude-coder.yaml. Everything below the model line is claude-opus.yaml's, for its
 # reasons -- read the comments there.
 #
-# Taken on cost, with the coverage price measured first (bench/models.txt has the
+# Sonnet 5.5 -> 5.6 is the operator's choice, not a measured gain: 369/484 against
+# 371 solo and 441 against 441 in the panel, for about the same money (~$5.14 a sweep
+# against ~$4.93, 1493s against 1605s). To go back, put `claude-sonnet-5-5` on the
+# model line.
+#
+# The move to Sonnet was taken on cost, with the coverage price measured first (bench/models.txt has the
 # row and the arithmetic):
 #
 #   seated panel [opus-5-5, gpt-6-sol, glm-5.3-flash]     411/484
@@ -26,7 +32,7 @@
 # PROBATION: the bench measures single-round seeded recall, not live yield. Watch
 # the judge's rejection rate on this seat across live runs. To revert, put
 # `claude-opus` back in defaults.yaml's review.agents -- one word.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: high # low | medium | high | xhigh | max
 command:
   - claude

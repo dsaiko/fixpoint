@@ -239,7 +239,9 @@ roles:
   # ~$10.02 a sweep); it does not slow a round, gpt-6-sol stays the slowest seat.
   # haiku-5-5 was measured for the same seat and refused: 398, and 3255s would make
   # it the slowest. If the judge starts rejecting most of what the seat says,
-  # `claude-opus` is one word away on the line below.
+  # `claude-opus` is one word away on the line below. Both files moved to the 5.6
+  # generation on 2026-12-21: the panel still reads 441/484, and Opus 5.6 is 20
+  # seeds better solo than 5.5 (bench/models.txt).
   #
   # THE OLLAMA SEAT MOVED FROM glm-5.3-flash TO beam, 2026-10-19, on coverage
   # this time, not clock: same payer, and the panel reads 420 and 414/484 on
