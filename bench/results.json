@@ -24,11 +24,11 @@
  "possible": 484,
  "measured": {
   "first": "2026-08-20",
-  "last": "2026-12-17"
+  "last": "2026-12-21"
  },
  "totals": {
-  "candidates": 57,
-  "sessions": 1375,
+  "candidates": 59,
+  "sessions": 1421,
   "targets": 8,
   "contract_failures": 5,
   "timeouts": 3,
@@ -109,6 +109,78 @@
   },
   {
    "rank": 2,
+   "candidate": "claude-opus-5-6",
+   "baseline": false,
+   "model": "claude-opus-5-6",
+   "effort": null,
+   "route": "anthropic",
+   "pays": "sub (claude)",
+   "points": 391,
+   "possible": 484,
+   "incomplete": false,
+   "tokens": 843750,
+   "points_per_mtok": 463.4,
+   "cost_usd": 9.75,
+   "cost_per_point_usd": 0.025,
+   "notional": true,
+   "caching_era": "cached",
+   "cached_input_share": 0.709,
+   "cost_per_point_uncached_usd": 0.033,
+   "seconds": 1789,
+   "sessions": 23,
+   "errors": 0,
+   "contract_failures": 0,
+   "timeouts": 0,
+   "other_failures": 0,
+   "measured": {
+    "first": "2026-12-21",
+    "last": "2026-12-21"
+   },
+   "by_target": {
+    "go": {
+     "found": 44,
+     "of": 56,
+     "deflated": false
+    },
+    "design": {
+     "found": 19,
+     "of": 34,
+     "deflated": false
+    },
+    "rust": {
+     "found": 55,
+     "of": 64,
+     "deflated": false
+    },
+    "java": {
+     "found": 60,
+     "of": 69,
+     "deflated": false
+    },
+    "typescript": {
+     "found": 51,
+     "of": 63,
+     "deflated": false
+    },
+    "csharp": {
+     "found": 55,
+     "of": 68,
+     "deflated": false
+    },
+    "cpp": {
+     "found": 53,
+     "of": 64,
+     "deflated": false
+    },
+    "python": {
+     "found": 54,
+     "of": 66,
+     "deflated": false
+    }
+   }
+  },
+  {
+   "rank": 3,
    "candidate": "hy4:cloud@ollama-direct",
    "baseline": false,
    "model": "ollama-direct@hy4:cloud",
@@ -180,7 +252,7 @@
    }
   },
   {
-   "rank": 3,
+   "rank": 4,
    "candidate": "claude",
    "baseline": true,
    "model": "claude-opus-5",
@@ -252,7 +324,7 @@
    }
   },
   {
-   "rank": 4,
+   "rank": 5,
    "candidate": "claude-opus-5",
    "baseline": false,
    "model": "claude-opus-5",
@@ -324,7 +396,7 @@
    }
   },
   {
-   "rank": 5,
+   "rank": 6,
    "candidate": "claude-opus-5-5",
    "baseline": false,
    "model": "claude-opus-5-5",
@@ -396,7 +468,7 @@
    }
   },
   {
-   "rank": 6,
+   "rank": 7,
    "candidate": "claude-sonnet-5-5",
    "baseline": false,
    "model": "claude-sonnet-5-5",
@@ -468,7 +540,79 @@
    }
   },
   {
-   "rank": 7,
+   "rank": 8,
+   "candidate": "claude-sonnet-5-6",
+   "baseline": false,
+   "model": "claude-sonnet-5-6",
+   "effort": null,
+   "route": "anthropic",
+   "pays": "sub (claude)",
+   "points": 369,
+   "possible": 484,
+   "incomplete": false,
+   "tokens": 893241,
+   "points_per_mtok": 413.1,
+   "cost_usd": 5.14,
+   "cost_per_point_usd": 0.014,
+   "notional": true,
+   "caching_era": "cached",
+   "cached_input_share": 0.722,
+   "cost_per_point_uncached_usd": 0.019,
+   "seconds": 1493,
+   "sessions": 23,
+   "errors": 0,
+   "contract_failures": 0,
+   "timeouts": 0,
+   "other_failures": 0,
+   "measured": {
+    "first": "2026-12-21",
+    "last": "2026-12-21"
+   },
+   "by_target": {
+    "go": {
+     "found": 45,
+     "of": 56,
+     "deflated": false
+    },
+    "design": {
+     "found": 20,
+     "of": 34,
+     "deflated": false
+    },
+    "rust": {
+     "found": 49,
+     "of": 64,
+     "deflated": false
+    },
+    "java": {
+     "found": 54,
+     "of": 69,
+     "deflated": false
+    },
+    "typescript": {
+     "found": 53,
+     "of": 63,
+     "deflated": false
+    },
+    "csharp": {
+     "found": 47,
+     "of": 68,
+     "deflated": false
+    },
+    "cpp": {
+     "found": 52,
+     "of": 64,
+     "deflated": false
+    },
+    "python": {
+     "found": 49,
+     "of": 66,
+     "deflated": false
+    }
+   }
+  },
+  {
+   "rank": 9,
    "candidate": "claude-fable-5-1",
    "baseline": false,
    "model": "claude-fable-5-1",
@@ -540,7 +684,7 @@
    }
   },
   {
-   "rank": 8,
+   "rank": 10,
    "candidate": "inkling-2-small:cloud@ollama-direct",
    "baseline": false,
    "model": "ollama-direct@inkling-2-small:cloud",
@@ -612,7 +756,7 @@
    }
   },
   {
-   "rank": 9,
+   "rank": 11,
    "candidate": "deepseek-v4.1-flash:1214-cloud@ollama-direct",
    "baseline": false,
    "model": "deepseek-v4.1-flash 1214, Dec 2026 release",
@@ -684,7 +828,7 @@
    }
   },
   {
-   "rank": 10,
+   "rank": 12,
    "candidate": "claude-haiku-5-5",
    "baseline": false,
    "model": "claude-haiku-5-5",
@@ -756,7 +900,7 @@
    }
   },
   {
-   "rank": 11,
+   "rank": 13,
    "candidate": "gpt-6.3-astra",
    "baseline": false,
    "model": "gpt-6.3-astra",
@@ -828,7 +972,7 @@
    }
   },
   {
-   "rank": 12,
+   "rank": 14,
    "candidate": "beam:cloud@ollama-codex",
    "baseline": false,
    "model": "ollama-codex@beam:cloud",
@@ -900,7 +1044,7 @@
    }
   },
   {
-   "rank": 13,
+   "rank": 15,
    "candidate": "google/gemini-4-argon@codex",
    "baseline": false,
    "model": "codex@google/gemini-4-argon",
@@ -972,7 +1116,7 @@
    }
   },
   {
-   "rank": 14,
+   "rank": 16,
    "candidate": "deepseek/deepseek-v4.1-flash-1017",
    "baseline": false,
    "model": "deepseek-v4.1-flash 1017, Oct 2026 release",
@@ -1044,7 +1188,7 @@
    }
   },
   {
-   "rank": 15,
+   "rank": 17,
    "candidate": "glm-5.4:cloud@ollama-direct",
    "baseline": false,
    "model": "ollama-direct@glm-5.4:cloud",
@@ -1116,7 +1260,7 @@
    }
   },
   {
-   "rank": 16,
+   "rank": 18,
    "candidate": "qwen/qwen3.8-max",
    "baseline": false,
    "model": "qwen/qwen3.8-max",
@@ -1188,7 +1332,7 @@
    }
   },
   {
-   "rank": 17,
+   "rank": 19,
    "candidate": "minimax-m3.1-flash:cloud",
    "baseline": false,
    "model": "minimax-m3.1-flash:cloud",
@@ -1260,7 +1404,7 @@
    }
   },
   {
-   "rank": 18,
+   "rank": 20,
    "candidate": "ergo:cloud@ollama-direct",
    "baseline": false,
    "model": "ollama-direct@ergo:cloud",
@@ -1332,7 +1476,7 @@
    }
   },
   {
-   "rank": 19,
+   "rank": 21,
    "candidate": "beam:cloud",
    "baseline": false,
    "model": "beam:cloud",
@@ -1404,7 +1548,7 @@
    }
   },
   {
-   "rank": 20,
+   "rank": 22,
    "candidate": "gpt-6.2-astra",
    "baseline": false,
    "model": "gpt-6.2-astra",
@@ -1476,7 +1620,7 @@
    }
   },
   {
-   "rank": 21,
+   "rank": 23,
    "candidate": "kimi-k3:cloud",
    "baseline": false,
    "model": "kimi-k3:cloud",
@@ -1548,7 +1692,7 @@
    }
   },
   {
-   "rank": 22,
+   "rank": 24,
    "candidate": "gpt-6.2-sol",
    "baseline": false,
    "model": "gpt-6.2-sol",
@@ -1620,7 +1764,7 @@
    }
   },
   {
-   "rank": 23,
+   "rank": 25,
    "candidate": "glm-5.3:cloud",
    "baseline": false,
    "model": "glm-5.3:cloud",
@@ -1692,7 +1836,7 @@
    }
   },
   {
-   "rank": 24,
+   "rank": 26,
    "candidate": "qwen/qwen3.8-27b",
    "baseline": false,
    "model": "qwen/qwen3.8-27b",
@@ -1764,7 +1908,7 @@
    }
   },
   {
-   "rank": 25,
+   "rank": 27,
    "candidate": "deepseek-v4.1-flash:cloud",
    "baseline": false,
    "model": "deepseek-v4.1-flash, Sep 2026 release",
@@ -1836,7 +1980,7 @@
    }
   },
   {
-   "rank": 26,
+   "rank": 28,
    "candidate": "nemotron-3-ultra:cloud",
    "baseline": false,
    "model": "nemotron-3-ultra:cloud",
@@ -1908,7 +2052,7 @@
    }
   },
   {
-   "rank": 27,
+   "rank": 29,
    "candidate": "qwen/qwen4-35b-a3b",
    "baseline": false,
    "model": "qwen/qwen4-35b-a3b",
@@ -1980,7 +2124,7 @@
    }
   },
   {
-   "rank": 28,
+   "rank": 30,
    "candidate": "bottlecapai/ThinkingCap-Qwen3.8-27B@vllm",
    "baseline": false,
    "model": "vllm@bottlecapai/ThinkingCap-Qwen3.8-27B",
@@ -2052,7 +2196,7 @@
    }
   },
   {
-   "rank": 29,
+   "rank": 31,
    "candidate": "glm-5.3-flash:cloud",
    "baseline": false,
    "model": "glm-5.3-flash:cloud",
@@ -2124,7 +2268,7 @@
    }
   },
   {
-   "rank": 30,
+   "rank": 32,
    "candidate": "nvidia/nemotron-3-ultra-550b-a55b:free",
    "baseline": false,
    "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
@@ -2196,7 +2340,7 @@
    }
   },
   {
-   "rank": 31,
+   "rank": 33,
    "candidate": "moonshotai/kimi-k3.1-pro#xhigh@codex",
    "baseline": false,
    "model": "codex@moonshotai/kimi-k3.1-pro#xhigh",
@@ -2268,7 +2412,7 @@
    }
   },
   {
-   "rank": 32,
+   "rank": 34,
    "candidate": "glm-5.3-flash:cloud#max@ollama-codex",
    "baseline": false,
    "model": "ollama-codex@glm-5.3-flash:cloud#max",
@@ -2340,7 +2484,7 @@
    }
   },
   {
-   "rank": 33,
+   "rank": 35,
    "candidate": "codex",
    "baseline": true,
    "model": "gpt-5.6-sol",
@@ -2412,7 +2556,7 @@
    }
   },
   {
-   "rank": 34,
+   "rank": 36,
    "candidate": "moonshotai/kimi-k3.1-pro@codex",
    "baseline": false,
    "model": "codex@moonshotai/kimi-k3.1-pro",
@@ -2484,7 +2628,7 @@
    }
   },
   {
-   "rank": 35,
+   "rank": 37,
    "candidate": "mimo-v2.6-flash:cloud@ollama-direct",
    "baseline": false,
    "model": "ollama-direct@mimo-v2.6-flash:cloud",
@@ -2556,7 +2700,7 @@
    }
   },
   {
-   "rank": 36,
+   "rank": 38,
    "candidate": "glm-5.3-flash:cloud#max@ollama-direct",
    "baseline": false,
    "model": "ollama-direct@glm-5.3-flash:cloud#max",
@@ -2628,7 +2772,7 @@
    }
   },
   {
-   "rank": 37,
+   "rank": 39,
    "candidate": "x-ai/grok-4.6",
    "baseline": false,
    "model": "x-ai/grok-4.6",
@@ -2700,7 +2844,7 @@
    }
   },
   {
-   "rank": 38,
+   "rank": 40,
    "candidate": "claude-fable-5",
    "baseline": false,
    "model": "claude-fable-5",
@@ -2772,7 +2916,7 @@
    }
   },
   {
-   "rank": 39,
+   "rank": 41,
    "candidate": "glm-5.2:cloud",
    "baseline": false,
    "model": "glm-5.2:cloud",
@@ -2844,7 +2988,7 @@
    }
   },
   {
-   "rank": 40,
+   "rank": 42,
    "candidate": "gpt-6-astra-xhigh",
    "baseline": false,
    "model": "gpt-6-astra",
@@ -2916,7 +3060,7 @@
    }
   },
   {
-   "rank": 41,
+   "rank": 43,
    "candidate": "deepseek-v4-pro:cloud",
    "baseline": false,
    "model": "deepseek-v4-pro:cloud",
@@ -2988,7 +3132,7 @@
    }
   },
   {
-   "rank": 42,
+   "rank": 44,
    "candidate": "claude-opus-4-8",
    "baseline": false,
    "model": "claude-opus-4-8",
@@ -3060,7 +3204,7 @@
    }
   },
   {
-   "rank": 43,
+   "rank": 45,
    "candidate": "gpt-6-astra",
    "baseline": false,
    "model": "gpt-6-astra",
@@ -3132,7 +3276,7 @@
    }
   },
   {
-   "rank": 44,
+   "rank": 46,
    "candidate": "gpt-6.1-sol",
    "baseline": false,
    "model": "gpt-6.1-sol",
@@ -3204,7 +3348,7 @@
    }
   },
   {
-   "rank": 45,
+   "rank": 47,
    "candidate": "minimax-m3:cloud",
    "baseline": false,
    "model": "minimax-m3:cloud",
@@ -3276,7 +3420,7 @@
    }
   },
   {
-   "rank": 46,
+   "rank": 48,
    "candidate": "deepseek-v4-flash:0731-cloud",
    "baseline": false,
    "model": "deepseek-v4-flash:0731-cloud",
@@ -3348,7 +3492,7 @@
    }
   },
   {
-   "rank": 47,
+   "rank": 49,
    "candidate": "claude-sonnet-5",
    "baseline": false,
    "model": "claude-sonnet-5",
@@ -3420,7 +3564,7 @@
    }
   },
   {
-   "rank": 48,
+   "rank": 50,
    "candidate": "kimi-k2.7-code:cloud",
    "baseline": false,
    "model": "kimi-k2.7-code:cloud",
@@ -3492,7 +3636,7 @@
    }
   },
   {
-   "rank": 49,
+   "rank": 51,
    "candidate": "gpt-oss:120b-cloud",
    "baseline": false,
    "model": "gpt-oss:120b-cloud",
@@ -3564,7 +3708,7 @@
    }
   },
   {
-   "rank": 50,
+   "rank": 52,
    "candidate": "gpt-6.1-terra",
    "baseline": false,
    "model": "gpt-6.1-terra",
@@ -3636,7 +3780,7 @@
    }
   },
   {
-   "rank": 51,
+   "rank": 53,
    "candidate": "beam-ollama-direct",
    "baseline": false,
    "model": "beam:cloud",
@@ -3698,7 +3842,7 @@
    }
   },
   {
-   "rank": 52,
+   "rank": 54,
    "candidate": "gpt-5.6-terra",
    "baseline": false,
    "model": "gpt-5.6-terra",
@@ -3770,7 +3914,7 @@
    }
   },
   {
-   "rank": 53,
+   "rank": 55,
    "candidate": "gpt-6-sol",
    "baseline": false,
    "model": "gpt-6-sol",
@@ -3842,7 +3986,7 @@
    }
   },
   {
-   "rank": 54,
+   "rank": 56,
    "candidate": "qwen3.5:397b-cloud",
    "baseline": false,
    "model": "qwen3.5:397b-cloud",
@@ -3914,7 +4058,7 @@
    }
   },
   {
-   "rank": 55,
+   "rank": 57,
    "candidate": "gemma4:31b-cloud",
    "baseline": false,
    "model": "gemma4:31b-cloud",
@@ -3986,7 +4130,7 @@
    }
   },
   {
-   "rank": 56,
+   "rank": 58,
    "candidate": "muse-spark-open:cloud",
    "baseline": false,
    "model": "muse-spark-open:cloud",
@@ -4058,7 +4202,7 @@
    }
   },
   {
-   "rank": 57,
+   "rank": 59,
    "candidate": "beam-ollama-direct-fallback",
    "baseline": false,
    "model": "beam-ollama-direct-fallback",

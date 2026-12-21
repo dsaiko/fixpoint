@@ -1,0 +1,751 @@
+{
+ "run": "20261221-210718",
+ "task": "code",
+ "target": "rust",
+ "model": "claude-opus-5-6",
+ "repeat": "1",
+ "rounds": [
+  {
+   "findings": [
+    {
+     "file": "src/store.rs",
+     "line": 48,
+     "title": "create() panics for every owner because quota entries are never initialised",
+     "description": "`self.quota.get_mut(owner).unwrap()` requires an existing entry, but `quota` starts empty and nothing ever inserts into it. Every POST /links with a valid target therefore panics. The panic happens after the link was inserted and while create_link holds the store mutex, so the mutex is poisoned and every later `store.lock().unwrap()` (all handlers and the janitor) panics too.",
+     "lens": "review-bugs",
+     "severity": "critical"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 57,
+     "title": "Expiry check in resolve() is inverted: live links are deleted, expired ones resolve",
+     "description": "`expired` is computed as `SystemTime::now() < link.expires_at`, which is true for links that are still valid. The first visit to any live link removes it from the store and returns 404, permanently losing it, while expired links are served and counted.",
+     "lens": "review-bugs",
+     "severity": "critical"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 90,
+     "title": "page() clamps end to len + 1, so any partial page panics",
+     "description": "When `offset + size` exceeds the number of links, `end` becomes `all.len() + 1` and `all[offset..end]` panics with an out-of-range slice. This hits GET /links whenever the last page is partial (for example, 1 to 19 links with the default size 20) and GET /report whenever there are 1 to 999 links. Both callers hold the store mutex, so it is poisoned and all later requests fail.",
+     "lens": "review-bugs",
+     "severity": "critical"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 199,
+     "title": "GET /stats divides by zero when the store is empty and poisons the store mutex",
+     "description": "`hits / guard.len() as i64` panics when there are no links, which is the state of every freshly started server. The panic occurs while the store guard is held, so the mutex is poisoned and every subsequent request that locks the store panics.",
+     "lens": "review-bugs",
+     "severity": "critical"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 66,
+     "title": "read_to_end waits for client EOF, so ordinary HTTP requests hang",
+     "description": "`stream.read_to_end` returns only when the peer closes its write side. Normal HTTP clients send a request and keep the connection open waiting for the response, so both sides wait on each other and no response is sent. No read timeout is set (`cfg.timeout` is never used), so each such connection also leaks a thread and socket, and the buffer has no size bound. The read error is ignored as well.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 96,
+     "title": "bearer_token panics when the Authorization header is missing or has no space",
+     "description": "`parts[1]` is indexed unconditionally. `handle` passes an empty string when the header is absent, and splitting that yields one element, so the handler thread panics and the connection drops with no response instead of a 401. Any unauthenticated request triggers it.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 93,
+     "title": "No session is ever issued, so every request is rejected",
+     "description": "`Authenticator::issue` is the only code that inserts into `sessions`, and nothing in the program calls it: there is no login route and no bootstrap token. `verify` therefore always returns an error and every well-formed request gets 401, making all routes unreachable.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 94,
+     "title": "Token check is applied to the public redirect routes /l and /out",
+     "description": "The authentication gate runs before routing, so following a short link (GET /l) or an email click-through (GET /out) also requires an Authorization header. Browsers following a link do not send one, so visitors can never be redirected. The Authenticator doc says tokens gate the write endpoints.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 261,
+     "title": "parse_query never percent-decodes keys or values",
+     "description": "Form bodies and query strings are stored raw. A standard client sends `target=https%3A%2F%2Fexample.com`, which fails the `starts_with(\"https://\")` check in Store::create and returns 400. `/out?next=https%3A%2F%2F...` produces a Location header containing the encoded string, which browsers treat as a relative path. Sending the URL unencoded does not work either when it contains `&`, because it is truncated there.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 47,
+     "title": "create() silently overwrites an existing link when codes collide",
+     "description": "`new_code` is just the sub-second nanoseconds in hex, so there are at most 1e9 values, and fewer on coarse clocks. Two links created at the same sub-second offset get the same code, even on different days. `insert` then replaces the earlier link without any check, so its short URL starts pointing at someone else's target. By the birthday bound, a collision becomes likely at a few tens of thousands of links.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 110,
+     "title": "delete() never gives the owner their quota slot back",
+     "description": "The doc promises the slot is returned, but the code only evaluates `let _ = link.owner;`. Per-owner counts therefore only grow and the admin quota data is wrong after any deletion. The other removal paths (expiry in `resolve`, `remove` used by the janitor, and `prune`) do not decrement the count either.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 102,
+     "title": "success_rate truncates to 0 unless every link has been followed",
+     "description": "`used / self.links.len() * 100` performs integer division first, so any fraction below 1 becomes 0. With 99 of 100 links used, /stats reports 0 instead of 99.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/cache.rs",
+     "line": 125,
+     "title": "utilization() truncates to 0 until the cache is full",
+     "description": "`guard.len() / self.limit * 100` does integer division before multiplying, so a cache holding 1023 of 1024 entries reports 0%. This value is returned by GET /stats.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/config.rs",
+     "line": 113,
+     "title": "validate() always returns Ok, so invalid configuration is accepted",
+     "description": "Problems are collected and printed, but the function then returns `Ok(())` unconditionally. The `cfg.validate().unwrap()` in main can never fail, so a port of 0 or a zero timeout starts the service anyway, contradicting the documented fail-at-startup behaviour.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/config.rs",
+     "line": 52,
+     "title": "LINKD_CACHE_TTL_MS is interpreted as seconds",
+     "description": "The variable is documented as milliseconds, but the value is passed to `Duration::from_secs`. Setting 300000 for five minutes gives a TTL of about 3.5 days, 1000 times too long.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 218,
+     "title": "GET /report without a name writes links.csv but reads back .csv",
+     "description": "`export_csv` replaces an empty name with `links` and writes `links.csv`, but the handler then calls `read_report` with the original empty name, which opens `.csv`. The default report request therefore always fails with a 500 even though the export succeeded.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 49,
+     "title": "write_snapshot ignores rename failure and reports success",
+     "description": "The temporary file is created in /tmp and renamed into `dir`. When /tmp is a different filesystem (commonly tmpfs), rename fails with EXDEV. The result is discarded with `let _ =`, so the function returns Ok although no snapshot was saved, and the data is lost on restart.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 59,
+     "title": "verify() never checks expires_at, so sessions never expire",
+     "description": "The doc says an error is returned once the token's lifetime has run out, but the function returns the session on a token match alone. `expires_at` is set in `issue` and never read, so a 12-hour token stays valid for the life of the process. Expired sessions are also never removed, so the map grows without bound.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 181,
+     "title": "Click-tracking redirect uses cacheable 301, so repeat clicks are not counted",
+     "description": "`/out` exists so that every click is counted, but it answers 301 Moved Permanently with no Cache-Control. Browsers cache 301 responses and go straight to the destination on later clicks, bypassing the server and undercounting.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 121,
+     "title": "Large ttl values overflow and can panic while the store lock is held",
+     "description": "The user-supplied hour count is multiplied by 3600 unchecked: it panics in debug builds and wraps in release builds. Values that fit in u64 but exceed SystemTime's range (for example ttl=5000000000000000) make `SystemTime::now() + ttl` in Store::create panic while the mutex is held, poisoning the store for all later requests.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 121,
+     "title": "Unparseable ttl silently creates an already-expired link",
+     "description": "`v.parse::<u64>().unwrap_or(0)` turns input such as `ttl=24h` or `ttl=` into a zero duration. The client receives 201 with a code for a link that expires at the moment it is created.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 88,
+     "title": "offset + size can overflow in page()",
+     "description": "Both values come from the query string. With at least two links, `offset=1&size=18446744073709551615` overflows: debug builds panic on the addition, and release builds wrap to 0 so `all[1..0]` panics. Either way the store mutex is poisoned.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/cache.rs",
+     "line": 125,
+     "title": "LINKD_CACHE_SIZE=0 makes /stats panic with a division by zero",
+     "description": "load_config accepts 0 for the cache size and validate() does not check it. `utilization()` then divides by zero. The stats handler calls it while holding the store guard, so the store mutex is poisoned and the service stops working after one /stats request.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 216,
+     "title": "Report silently drops every link beyond the first 1000",
+     "description": "The export uses `guard.page(0, 1000)`, although the report is documented as carrying every owner's links. With more than 1000 links, the CSV omits an arbitrary subset (HashMap order) and nothing tells the caller it is incomplete.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 192,
+     "title": "admin_quotas returns the number of owners instead of each owner's link count",
+     "description": "The endpoint is documented to report every owner's link count, but the response is only `N owner(s)`. The per-owner values are fetched and then discarded, so the endpoint cannot serve its purpose.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 128,
+     "title": "Target is placed in the JSON response without escaping",
+     "description": "Store::create only checks the URL prefix, so a target containing a double quote, backslash or control character is accepted and interpolated directly into the JSON string. The 201 body is then invalid JSON, or contains extra injected fields.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 18,
+     "title": "CSV fields are not quoted or escaped",
+     "description": "Targets and owners are written raw. URLs may legally contain commas, and both fields are user-supplied, so a value with a comma, quote or newline shifts columns or creates extra rows in the report. archive_all has the same problem at line 36.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 36,
+     "title": "archive_all discards write errors and reports success",
+     "description": "The result of `write!` is assigned to `_`. If the disk fills or an I/O error occurs, the owner's file is truncated but the function still returns Ok, so support would hand over an incomplete archive without knowing.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 48,
+     "title": "write_snapshot does not sync the file before renaming it",
+     "description": "The function promises the snapshot is moved into place only once the bytes are on disk, but it never calls `sync_all`. After a power loss or kernel crash the rename may have persisted while the data has not, leaving an empty or partial snapshot.json.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/config.rs",
+     "line": 65,
+     "title": "LINKD_FETCH_LIMIT is parsed and then discarded",
+     "description": "The valid branch does `let _ = limit;` instead of assigning the value, so `cfg.fetch_limit` always stays at 32 regardless of the environment.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/config.rs",
+     "line": 45,
+     "title": "Invalid LINKD_TIMEOUT_MS sets the timeout to zero while logging that the default is kept",
+     "description": "The error branch prints `keeping default` and then overwrites `cfg.timeout` with 0 ms. The configuration ends up in a state that validate() itself considers invalid, and the log message is false.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/config.rs",
+     "line": 37,
+     "title": "Invalid LINKD_PORT becomes port 0 and binds a random port",
+     "description": "`v.parse().unwrap_or(0)` maps a typo or out-of-range value to 0. Since validate() never fails, `TcpListener::bind` asks the OS for an ephemeral port, and the log still says `listening on port 0`. The service is up but unreachable at the expected address.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 68,
+     "title": "require_admin rejects every session, including admins",
+     "description": "`role != \"admin\" || role != \"owner\"` is true for every possible string, so the function always returns an error. It has no caller today, but any endpoint that adopts it will lock out all administrators.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 38,
+     "title": "Tokens issued in the same second are identical and overwrite each other's session",
+     "description": "The generator is seeded only with the current time in whole seconds, so two `issue` calls within one second produce the same token. The second insert replaces the first session, and the first user's token then authenticates as the second user with that user's role.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/cache.rs",
+     "line": 61,
+     "title": "Eviction removes an arbitrary entry, even when only updating an existing key",
+     "description": "The victim is `guard.keys().next()`, which is arbitrary HashMap order. The documented policy is least recently used, and the `used` timestamp maintained by get() is never read, so hot entries can be evicted. The length check also ignores whether `code` is already present, so refreshing a key in a full cache needlessly evicts another entry.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/cache.rs",
+     "line": 53,
+     "title": "peek() reports expired entries as cached, so warm() skips them",
+     "description": "`contains_key` ignores `expires`. Between an entry's expiry and the next sweep, peek returns true, so warm() does not refresh the entry and the next get() is a miss.",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 71,
+     "title": "rename() validates the source code twice and never the destination",
+     "description": "Both calls are `validate_code(from)`. An empty, overlong or otherwise invalid `to` is accepted and stored as a link code, violating the 4-32 character rule.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 121,
+     "title": "top() returns the least followed links",
+     "description": "The sort is ascending by hits and the list is then truncated to `n`, so the leaderboard contains the links with the fewest hits instead of the most.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 130,
+     "title": "by_owner() matches substrings instead of the exact owner",
+     "description": "`l.owner.contains(owner)` returns links of `joanna` when asked for `ann`, and returns every link for an empty owner. The doc says exactly this owner, so other users' links would be mixed in.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 139,
+     "title": "extend() revives expired links",
+     "description": "The new expiry is set without checking whether the link has already expired, although the doc says expiry is final and a dead code must never come back. It also sets the expiry to now + ttl rather than pushing the current expiry out, so a small ttl shortens the link's lifetime.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 153,
+     "title": "import() is not atomic: links before an invalid one stay stored",
+     "description": "Each link is validated and inserted in the same loop, so an invalid code partway through returns an error with the earlier links already in the store. Existing links with the same code are also overwritten silently, and owner quotas are not updated.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 165,
+     "title": "prune() returns the number of remaining links, not the number removed",
+     "description": "`before` is captured and discarded, and the function returns `self.links.len()`. Pruning nothing from 100 links reports 100 removed.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 124,
+     "title": "count_by_owner returns the total link count rather than per-owner counts",
+     "description": "The function is documented to count how many links each owner has, but it returns `guard.len()`, a single total across all owners. A quota dashboard using it would show wrong data.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 54,
+     "title": "Dropping JanitorStop does not stop the janitor",
+     "description": "The doc says the handle stops the sweep when dropped. Dropping it disconnects the channel, so `try_recv()` returns `Err(Disconnected)`, which `is_ok()` treats as keep running. There is no Drop implementation, so the thread runs forever, keeping the store and cache alive.",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 145,
+     "title": "quotas() exposes the live quota map instead of a snapshot",
+     "description": "The doc says mutating the returned counts must not affect the store, but the method returns `&mut self.quota`. Any caller that changes the result corrupts the store's accounting. The current caller only reads it.",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 141,
+     "title": "Lowercasing the code makes mixed-case codes unresolvable",
+     "description": "redirect lowercases the requested code before lookup, but validate_code permits uppercase letters and rename/import store codes unchanged. A link renamed to `MyLink` would always return 404. Generated codes are lowercase hex, so they are unaffected today.",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "src/config.rs",
+     "line": 80,
+     "title": "load_file treats every read error as a missing file",
+     "description": "`unwrap_or_default()` also swallows permission errors, invalid UTF-8 and I/O failures. Only a missing file is documented as acceptable, so an unreadable config file would be ignored silently and the service would run with the wrong settings.",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 66,
+     "title": "Connection threads block forever: read_to_end with no timeout, and cfg.timeout is never applied",
+     "description": "Each connection gets its own unbounded thread, which calls `read_to_end`. That call returns only when the peer closes its write side. No read or write timeout is set on the stream, and `cfg.timeout` is loaded but never used. Scenario: a client sends a complete request and keeps the socket open waiting for the response, as ordinary HTTP clients do. The handler waits for EOF while the client waits for a reply, so neither progresses and the thread and fd are held until the client gives up. This happens before authentication, so any peer can open idle connections and accumulate threads. Eventually `thread::spawn` panics the accept loop, or `accept` fails with EMFILE and the `Err(_) => continue` arm busy-spins.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 215,
+     "title": "Global store mutex is held across file I/O and blocking socket writes",
+     "description": "`report` takes the store lock, then writes the CSV, reads it back and sends the whole body to the client while the guard is still alive. Scenario: client A requests a report whose body exceeds the socket send buffer (up to 1000 links with long targets) and does not read the response. `write!` blocks with no write timeout while holding the mutex. Every other handler that needs the store, and the janitor, then blocks on `store.lock()` until A disconnects, so one slow client stalls the service. The same pattern of calling `respond` or `redirect_to` with the guard alive appears in `create_link`, `redirect`, `list_links`, `delete_link`, `admin_quotas` and `stats`.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 199,
+     "title": "A panic while holding the store lock poisons the mutex and disables every later store request",
+     "description": "Handlers run panicking code while holding the store guard, and every lock site uses `.lock().unwrap()`. Scenario: thread A serves `GET /stats` on an empty store, `hits / guard.len() as i64` divides by zero, and the thread panics and poisons the mutex. From then on every handler that locks the store panics at `lock().unwrap()`, and the janitor thread dies on its next tick, until the process restarts. Other reachable triggers under the same lock are `Store::create`, where `quota.get_mut(owner).unwrap()` panics because nothing ever populates `quota`, and `Store::page`, where `end = all.len() + 1` slices out of bounds whenever the requested page runs past the end.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 28,
+     "title": "add_resolved is a non-atomic load/store and loses increments",
+     "description": "`add_resolved` loads the counter and then stores `current + 1` as two separate atomic operations. Interleaving: thread A loads 10, thread B loads 10, A stores 11, B stores 11, so two events are counted once. The `/out` handler calls it without holding any lock, so concurrent `/out` requests, or `/out` racing `/l`, undercount `resolved` in `/stats`. The type is documented as safe for concurrent use, and its sibling counters correctly use `fetch_add`.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/cache.rs",
+     "line": 116,
+     "title": "Lock-order inversion between Cache::flush and Cache::get can deadlock",
+     "description": "`get` acquires `entries` (write) and then `hits` while still holding `entries`. `flush` acquires `hits` and then `entries`. Interleaving: thread A in `get` holds `entries`, thread B in `flush` holds `hits`, A waits for `hits` and B waits for `entries`, so both block forever. Every later cache operation then hangs too, including the janitor's `sweep`, which runs while holding the store mutex, so the whole store would freeze. Neither method has a caller yet, but the type documents every method as safe to call from any number of threads.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 122,
+     "title": "count_by_owner locks the same mutex twice and self-deadlocks",
+     "description": "`guard` is still alive when `store.lock()` is called again on the same thread. `std::sync::Mutex` is not reentrant, so the second call deadlocks or panics on every invocation; no second thread is needed. If it deadlocks, the store mutex is never released and all handlers and the janitor hang as well. The function currently has no callers, so the first use of it would trigger this.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 54,
+     "title": "Dropping JanitorStop never stops the janitor, and stop() is not seen until after the sleep",
+     "description": "The doc says the handle stops the sweep when dropped, but there is no `Drop` impl. Dropping it closes the channel, so `try_recv()` returns `Err(Disconnected)`, and the `is_ok()` check treats that the same as an empty channel. The thread therefore loops forever, keeping its `Arc`s to the store and cache alive. An explicit `stop()` is also delayed: if it is sent just after the check, the thread sleeps the full interval (60s) and performs another sweep before noticing. The `JoinHandle` is discarded, so callers cannot wait for termination.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/worker.rs",
+     "line": 90,
+     "title": "warm_cache drops its JoinHandles instead of joining them",
+     "description": "The function promises to return after every probe has finished, but `let _ = handles;` never joins the threads, which end up detached when `handles` is dropped. Scenario: a caller runs `warm_cache(pairs, cache)` and immediately reads the cache. The spawned threads may not have run yet, so lookups miss. Late `set` calls can also overwrite newer entries or repopulate the cache after a flush, and panics in the workers go unnoticed.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 46,
+     "title": "Concurrent write_snapshot calls share one fixed temp file and can publish a corrupt snapshot",
+     "description": "Every call writes to the same path, `/tmp/linkd-snapshot.json`. Interleaving: writer A finishes writing, writer B's `File::create` truncates the same file and starts writing, then A's `rename` moves B's partially written file into place as `snapshot.json`. Readers, or a crash at that moment, see a truncated snapshot, which is what the function claims to prevent. B's own `rename` then fails because the temp file is gone, and that error is discarded, so B reports success. The function has no callers today.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/cache.rs",
+     "line": 103,
+     "title": "sweep deletes entries that were refreshed after the expiry check",
+     "description": "`sweep` collects expired codes under a read lock, releases it, and then deletes each code by key without re-checking expiry. Interleaving: the janitor records code X as expired and drops the read lock, another thread calls `set(X, new_target)` with a fresh TTL, then the janitor calls `delete(X)` and evicts the live entry. The result is spurious misses for entries that were just refreshed.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/cache.rs",
+     "line": 86,
+     "title": "warm has a check-then-act race that can overwrite a fresher entry",
+     "description": "`peek` and `set` take the lock separately. Interleaving: the warming thread sees that X is absent, a handler then calls `set(X, new_target)`, and the warming thread calls `set(X, old_target)` from its older `pairs` snapshot. The cache then serves the stale target for a full TTL. The doc comment says this runs from the janitor thread while handlers are serving, which is exactly this situation, though nothing calls it yet.",
+     "lens": "review-concurrency",
+     "severity": "low"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 61,
+     "title": "append_audit can interleave lines from concurrent writers",
+     "description": "`writeln!(file, \"{}\", line)` on an unbuffered `File` issues separate writes for the line and the trailing newline. O_APPEND makes each individual write land at the end of the file, but not the pair. Interleaving: thread A writes `lineA`, thread B writes `lineB`, then both write their newlines, producing `lineAlineB` followed by a blank line. Audit records get merged when requests run concurrently. The function has no callers today.",
+     "lens": "review-concurrency",
+     "severity": "low"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 35,
+     "title": "Session tokens are derived only from the current Unix second and are predictable",
+     "description": "issue() seeds a fixed, public LCG with SystemTime::now().as_secs() and emits 16 bytes of its output. The token is a pure function of the issue second. An attacker who knows roughly when a victim logged in computes one candidate per second (3600 for a one-hour window) and tries each as a Bearer token, taking over the session, including admin ones. Two sessions issued in the same second also get the identical token: the second insert overwrites the first in the map, so the first user silently acts as the second user, with that user's role. issue() has no caller in this tree yet, but it is the only token source for every endpoint.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 66,
+     "title": "Unauthenticated clients can exhaust memory and threads via unbounded read_to_end with no timeout",
+     "description": "handle() calls stream.read_to_end() before any authentication, with no size cap and no socket timeout (cfg.timeout is never applied). An anonymous attacker can stream data endlessly into one connection until the process runs out of memory. They can also open many connections and send nothing, each pinning an OS thread forever because accept spawns an unlimited number of threads. The listener binds 0.0.0.0, so any network peer can do this. No write timeout is set either, and several handlers write responses while holding the store lock, so a client that never reads a large /report body can block every other store request.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 48,
+     "title": "A single POST /links panics under the store lock and permanently disables the service",
+     "description": "create() runs self.quota.get_mut(owner).unwrap(), but nothing ever inserts into quota, so any owner value panics. create_link holds the store MutexGuard at that point, so the mutex is poisoned. Every later self.store.lock().unwrap() in the handlers then panics, and the janitor thread dies too. One request with a valid http(s) target from any authenticated user takes down all store-backed endpoints until restart.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 13,
+     "title": "Path traversal in the report name lets a user write .csv files outside the export directory",
+     "description": "The report name comes straight from ?name= in GET /report and is joined to dir without validation, despite the comment saying it is confined. An authenticated user can request /report?name=../../../home/app/data/customers, or an absolute path such as name=/srv/data/customers (Path::join discards dir for absolute paths). The service then creates or truncates that .csv with its own privileges. The content is partly attacker-controlled through link targets and owners. read_report at line 67 builds its path the same way.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 186,
+     "title": "Admin endpoint is authorized by a client-supplied X-Admin header",
+     "description": "admin_quotas grants access when the request carries 'X-Admin: true'. The session role is never consulted, because handle() discards the verified session. Any ordinary authenticated user gains admin access by adding that header to GET /admin/quotas. The intended check, Authenticator::require_admin (src/auth.rs:68), is never called. It is also broken: role != \"admin\" || role != \"owner\" is always true, so it would reject real admins.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 166,
+     "title": "Any authenticated user can delete any other user's link",
+     "description": "The doc comment says a link may only be deleted by its creator, with the owner taken from the session. delete_link receives no session and calls guard.delete(&code) unconditionally. A user can send DELETE /links?code=<victim code> and permanently remove someone else's link. Codes are public by nature because they appear in short URLs, and GET /report also lists them for every owner.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 119,
+     "title": "Link owner is taken from the request body, allowing impersonation of other users",
+     "description": "create_link reads owner from the client-supplied form body instead of the authenticated session. A user can POST target=https://phish.example&owner=victim to create links attributed to someone else and charge them to the victim's quota. Any ownership check later added to delete or export would rely on this forged value.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 216,
+     "title": "GET /report discloses every owner's links to any authenticated user",
+     "description": "report() exports guard.page(0, 1000) over the whole store and returns the CSV body to the caller with no role or ownership check. Any low-privileged session can read other users' codes, target URLs (which may contain private tokens or internal addresses), owner names and hit counts. The comment in export.rs acknowledges that the file carries every owner's links and must be restricted.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 58,
+     "title": "verify() never checks expires_at, so tokens stay valid indefinitely",
+     "description": "The contract says verify returns an error when a token's lifetime has run out, but the function returns Ok for any matching token and never reads expires_at. A token leaked through logs or a stolen client keeps working long after its 12-hour lifetime, until it is explicitly revoked or the process restarts. Sessions are also never purged from the map.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 50,
+     "title": "Full session tokens are written to stdout logs",
+     "description": "issue() prints the complete bearer token together with its owner. Anyone with access to service logs (journald, container logs, a log aggregator) can copy a token and replay it as that user, including admins. Expiry is not enforced, so old log lines remain usable for as long as the process holds the session.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 35,
+     "title": "CRLF in a stored link target enables HTTP response splitting on redirect",
+     "description": "create() checks only the http(s) prefix. handle() rejoins body lines with \\r\\n and parse_query splits only on '&' and '=', so a body such as 'target=https://a.example/\\r\\nSet-Cookie: sid=attacker&owner=x' stores a target containing raw CRLF. redirect_to (src/main.rs:251) writes it verbatim into the Location header, so everyone who follows that short link receives attacker-chosen headers, or a whole injected body. That allows cookie fixation and poisoning of shared caches or proxies.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 90,
+     "title": "Paging past the end panics under the store lock, giving a one-request denial of service",
+     "description": "When offset + size exceeds the number of links, end is set to all.len() + 1 and the slice all[offset..end] panics. list_links and report call this while holding the store mutex, which poisons it and makes all later store requests panic. With any non-empty store of fewer than 20 links, a plain GET /links triggers it. GET /report triggers it whenever there are fewer than 1000 links. A huge size value also overflows offset + size.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 199,
+     "title": "GET /stats on an empty store divides by zero and poisons the store lock",
+     "description": "per_link = hits / guard.len() as i64 panics when no links exist, which is the state right after startup or once all links are deleted or expired. The panic happens while the store guard is held, so the mutex is poisoned and every subsequent store-backed request panics. Any authenticated user can disable the service with one GET /stats.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 43,
+     "title": "Attacker-chosen ttl overflows SystemTime and poisons the store lock",
+     "description": "create_link accepts any u64 ttl, multiplies it by 3600 and passes it to create(), where SystemTime::now() + ttl panics on overflow. For example, ttl=5000000000000000 gives 1.8e19 seconds, which fits in u64 but exceeds the SystemTime range. The panic occurs while the store mutex is held, so one authenticated request disables all store endpoints until restart. This is independent of the quota panic and remains after that one is fixed. Larger values overflow the multiplication at src/main.rs:121.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 25,
+     "title": "Reports containing all owners' data are created with default, typically world-readable permissions",
+     "description": "The comment states that nobody else on the box may read the report, but fs::write creates the file with mode 0666 masked by umask, usually 0644. Any local account that can traverse the export directory can read every owner's links and targets. The files are never removed, so the exposure persists after the request.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 213,
+     "title": "Short codes documented as unguessable are just the clock's nanosecond field",
+     "description": "new_code() returns the sub-second nanoseconds in hex, so there are fewer than 1e9 possible codes and each one directly reflects its creation time. An authenticated user can enumerate codes through GET /l?code= to discover other users' private targets, and knowing the approximate creation instant narrows the search further. create() also inserts without checking for an existing code, so a collision silently replaces another user's link and redirects its visitors to a different target.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 181,
+     "title": "Open redirect through /out?next=",
+     "description": "out() redirects to whatever next contains, with no scheme or host check. The endpoint is meant for email links, so an attacker can circulate https://<linkd-host>/out?next=https://phish.example and borrow the service's trusted domain for phishing. The global bearer check currently limits this to clients that send an Authorization header, but the endpoint's stated purpose requires it to work from plain email clicks. The 301 status also lets browsers cache the malicious redirect permanently.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 96,
+     "title": "Missing or malformed Authorization header panics the handler before authentication",
+     "description": "bearer_token indexes parts[1] unconditionally. A request with no Authorization header passes an empty string, which splits into a single element, so the handler thread panics and the client gets a dropped connection instead of a 401. Any anonymous client can trigger this at will, flooding stderr with panic messages. If the build is ever switched to panic=abort, one unauthenticated request would kill the process. The scheme is not checked either, so 'Basic <token>' is accepted as a bearer token.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 24,
+     "title": "Missing LINKD_SECRET silently falls back to a hardcoded public secret",
+     "description": "If LINKD_SECRET is unset, the authenticator uses the constant 'dev-secret-do-not-use' with no warning or startup failure. A production deployment that omits the variable runs with a secret anyone can read in the source, so anything signed or checked with Authenticator::secret() can be forged. The secret currently has no consumer, so the exposure begins as soon as one is added.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 85,
+     "title": "Passwords are hashed with an unsalted 64-bit djb2-style checksum",
+     "description": "hash_password is documented as deriving the value stored in the user table, but it is a non-cryptographic multiply/xor hash with no salt or work factor. Anyone who obtains the table can test billions of guesses per second. They can also construct colliding inputs directly, logging in without the real password. Identical passwords produce identical hashes. The function has no caller in this tree yet, so fixing it now avoids a later migration of stored hashes.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 18,
+     "title": "CSV export writes user-controlled fields unescaped, allowing row and formula injection",
+     "description": "target and owner are interpolated into the CSV without quoting. owner comes from the request body, so a user can store owner '=HYPERLINK(...)' or a DDE-style formula that is evaluated when staff open the report in a spreadsheet. A target containing commas or newlines, which the body parser permits, forges extra columns or whole rows attributed to other owners. archive_all at line 36 writes target the same way.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 33,
+     "title": "archive_all uses the owner name as a path component without validation",
+     "description": "Each archive path is dir joined with '<owner>.csv'. Owner strings are attacker-controlled because create_link takes them from the request body, so an owner of '../../srv/data/customers' or an absolute path makes the archive job create or truncate a .csv outside dir. The files also get default umask permissions although they contain per-owner private data. archive_all is not called yet, so this becomes exploitable when the archive job is wired up.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/export.rs",
+     "line": 46,
+     "title": "Snapshot uses a fixed filename in world-writable /tmp, enabling symlink and tampering attacks",
+     "description": "write_snapshot calls File::create on /tmp/linkd-snapshot.json, which follows symlinks. A local user can pre-create that name as a symlink so the service truncates and overwrites any file it can write, on systems where fs.protected_symlinks is off. An attacker can also pre-create a regular file they own there, keeping read and write access to the snapshot contents, subject to fs.protected_regular. The ignored rename result hides the failure when /tmp is a different filesystem, leaving the full snapshot readable in /tmp. The function is not called yet.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.rs",
+     "line": 130,
+     "title": "by_owner matches substrings, returning other users' links",
+     "description": "The function promises links belonging to exactly this owner but filters with l.owner.contains(owner). A user named 'ann' would receive links of 'joanna' and 'annette', and an empty owner string matches everyone. Any per-owner listing or export built on this method leaks other tenants' data. It has no caller yet, but it is the obvious helper for scoping /report to the session owner.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/auth.rs",
+     "line": 107,
+     "title": "secret_eq claims constant-time comparison but returns at the first mismatch",
+     "description": "The loop exits on the first differing byte, so its running time depends on the length of the matching prefix, which is the exact leak the doc comment says it prevents. It has no caller today, but the name and comment invite use for signature or secret checks, where the timing difference would let an attacker recover the value incrementally.",
+     "lens": "review-security",
+     "severity": "low"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 98,
+     "title": "401 response echoes the submitted bearer token",
+     "description": "The unauthorized response includes the full token the client sent. A mistyped, revoked or misdirected credential, such as a token for another service, is copied into response bodies. Those are commonly captured by client error reporting and proxy logs, which normally redact the Authorization header but not bodies.",
+     "lens": "review-security",
+     "severity": "low"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 229,
+     "title": "Report errors expose server filesystem paths and OS error text to clients",
+     "description": "When an export fails, the response includes cfg.export_dir and the raw OS error, and lines 220-224 return the full report path. Combined with the unvalidated report name, a user can probe the filesystem by telling 'No such file or directory' from 'Permission denied' for chosen paths, and learns the base directory needed to build traversal names.",
+     "lens": "review-security",
+     "severity": "low"
+    },
+    {
+     "file": "src/main.rs",
+     "line": 243,
+     "title": "Every response sends wildcard CORS together with Allow-Credentials",
+     "description": "respond() adds Access-Control-Allow-Origin: * and Access-Control-Allow-Credentials: true to all responses, including admin ones. Browsers reject this pair for credentialed requests, and the required bearer header triggers a preflight the server does not answer, so it is not exploitable today. The policy is fragile: if preflight support or cookie/proxy-based authentication is added, any website could read this API's responses.",
+     "lens": "review-security",
+     "severity": "low"
+    }
+   ],
+   "steps": [
+    {
+     "usage": {
+      "input_tokens": 6,
+      "output_tokens": 14413,
+      "cache_read_tokens": 71423,
+      "cache_write_tokens": 30416,
+      "cost_usd": 0.5458966,
+      "cost_known": true
+     },
+     "duration_ms": 112391,
+     "failed": false,
+     "output_bytes": 27710
+    },
+    {
+     "usage": {
+      "input_tokens": 6,
+      "output_tokens": 7357,
+      "cache_read_tokens": 67030,
+      "cache_write_tokens": 31026,
+      "cost_usd": 0.408778,
+      "cost_known": true
+     },
+     "duration_ms": 58202,
+     "failed": false,
+     "output_bytes": 12303
+    },
+    {
+     "usage": {
+      "input_tokens": 6,
+      "output_tokens": 12895,
+      "cache_read_tokens": 68150,
+      "cache_write_tokens": 30673,
+      "cost_usd": 0.516938,
+      "cost_known": true
+     },
+     "duration_ms": 104630,
+     "failed": false,
+     "output_bytes": 24955
+    }
+   ],
+   "review_errors": []
+  }
+ ]
+}

@@ -86,6 +86,9 @@ RATES = {
     # below; it is what pinned the other three -- no other (in, out, cached)
     # triple reproduces that cent-exact total.
     "claude-opus-5-5": (4.00, 20.00, 0.20),
+    # Opus 5.6, benched 2026-12-21: Opus 5.5's card unchanged (platform.claude.com
+    # pricing that day; the sweep's summed cost_usd, $9.75, reproduces on it).
+    "claude-opus-5-6": (4.00, 20.00, 0.20),
     "claude-opus-4-8": (5.00, 25.00, 0.50),
     "claude-fable-5": (10.00, 50.00, 1.00),
     # Fable 5.1: same input/output as Fable 5, but cached input drops 75%
@@ -113,6 +116,9 @@ RATES = {
     # 35149*0.20 + 11232*8, /1e6 = 0.0969738, its reported costUSD exactly. So
     # this model's summaries carry a cost_usd ~2x too high; this tuple is right.
     "claude-sonnet-5-5": (2.00, 10.00, 0.20),
+    # Sonnet 5.6, benched 2026-12-21: Sonnet 5.5's card with cached input halved to
+    # $0.10. The sweep's summed cost_usd, $5.14, reproduces on it.
+    "claude-sonnet-5-6": (2.00, 10.00, 0.10),
     # Haiku 5.5, added 2026-10-07 when it was benched: the FIRST TIERED card here.
     # Up to 100k prompt tokens $0.10/$0.50, cached $0.01, 1h write $0.20; over 100k
     # all five times that (platform.claude.com pricing, 2026-10-07). The tier is
@@ -229,12 +235,14 @@ RATES = {
 CACHE_WRITE_RATES = {
     "claude-opus-5": 10.00,
     "claude-opus-5-5": 8.00,
+    "claude-opus-5-6": 8.00,
     "claude-opus-4-8": 10.00,
     "claude-fable-5": 20.00,
     "claude-fable-5-1": 20.00,
     "claude-fable-5-2": 16.00,
     "claude-sonnet-5": 4.00,
     "claude-sonnet-5-5": 4.00,
+    "claude-sonnet-5-6": 4.00,
     "claude-haiku-5-5": 0.20,
 }
 
@@ -510,7 +518,10 @@ def ollama_rate(model):
 # possibility: changing a seat is exactly when someone re-benches the alias.
 # `2026-09-22 23:27:01` is when commit 1620c5f changed config/agents/claude.yaml.
 AGENT_MODEL_HISTORY = {
-    "claude": [("2026-09-22 23:27:01", "claude-opus-5", "high")],
+    "claude": [("2026-09-22 23:27:01", "claude-opus-5", "high"),
+               ("2026-12-21 21:33:05", "claude-opus-5-5", "high")],
+    "claude-opus": [("2026-12-21 21:33:05", "claude-opus-5-5", "high")],
+    "claude-sonnet": [("2026-12-21 21:33:05", "claude-sonnet-5-5", "high")],
 }
 
 # Agent files renamed after rows were recorded under the old name, as

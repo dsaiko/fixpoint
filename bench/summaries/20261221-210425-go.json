@@ -1,0 +1,671 @@
+{
+ "run": "20261221-210425",
+ "task": "code",
+ "target": "go",
+ "model": "claude-opus-5-6",
+ "repeat": "1",
+ "rounds": [
+  {
+   "findings": [
+    {
+     "file": "store.go",
+     "line": 54,
+     "title": "Create panics on every call: quota map is never initialized",
+     "description": "NewStore initializes only `links`, so `s.quota` is nil. `s.quota[owner]++` writes to a nil map and panics. Every valid POST /links therefore aborts the connection. The link was already inserted on line 53, so an orphaned link remains that the caller never learns the code of.",
+     "lens": "review-bugs",
+     "severity": "critical"
+    },
+    {
+     "file": "store.go",
+     "line": 65,
+     "title": "Inverted expiry check deletes live links and serves expired ones",
+     "description": "`time.Now().Before(l.ExpiresAt)` is true for links that are still valid. The first redirect or preview of a live link deletes it and returns ErrNotFound, while an expired link still resolves. This destroys user data in normal use.",
+     "lens": "review-bugs",
+     "severity": "critical"
+    },
+    {
+     "file": "store.go",
+     "line": 106,
+     "title": "Page slices one past the end and panics on any partial page",
+     "description": "When `offset+size` exceeds the number of links, `end` becomes `len(all) + 1`. `all` is allocated with capacity exactly `len(s.links)`, so `all[offset:end]` panics with slice bounds out of range. GET /links panics whenever fewer than `size` links remain, and /stats and /report, which call Page(0, 1000), panic for any store holding 1 to 999 links.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "main.go",
+     "line": 78,
+     "title": "redirect lowercases case-sensitive codes, so nearly all short links return 404",
+     "description": "newCode produces mixed-case base64url codes and the store looks them up by exact match. redirect calls `strings.ToLower(code)` first, so any code containing an uppercase letter, which is the vast majority of 8-character codes, is never found.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "main.go",
+     "line": 49,
+     "title": "No code path ever issues a session, so every request is rejected",
+     "description": "The Authenticator is created inline and wraps the whole mux, but its reference is discarded and `Issue` is never called anywhere in the program. The sessions map stays empty, so Verify fails for every token and all endpoints return 401.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "auth.go",
+     "line": 78,
+     "title": "BearerToken panics when the Authorization header is missing or has no space",
+     "description": "`strings.Split(\"\", \" \")` returns a one-element slice, so `parts[1]` is out of range. Middleware calls this on every request, so any unauthenticated request panics and has its connection dropped instead of receiving a 401. The scheme is also never checked, so `Basic xyz` is treated as a bearer token.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "auth.go",
+     "line": 61,
+     "title": "Verify never checks ExpiresAt, so sessions never expire",
+     "description": "Verify is documented to return an error once a token's lifetime has run out, but it returns any session whose token matches. The 12-hour ExpiresAt set by Issue is never read, so tokens stay valid until the process restarts. Expired sessions are also never removed, so the map grows without bound.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "main.go",
+     "line": 174,
+     "title": "GET /stats divides by zero when the store is empty",
+     "description": "`hits / int64(len(links))` is an integer division. With no links, as on every fresh start, len(links) is 0 and the handler panics instead of returning statistics.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "main.go",
+     "line": 191,
+     "title": "writeJSON sets headers after WriteHeader, so they are never sent",
+     "description": "Headers added after `w.WriteHeader(status)` are ignored by net/http. Every JSON response goes out without `Content-Type: application/json` (it is sniffed as text/plain) and without the intended CORS headers, which breaks clients that rely on either.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "main.go",
+     "line": 101,
+     "title": "preview never closes the upstream response body",
+     "description": "`resp.Body` is not closed on any path. Only up to 4096 bytes are read, so for larger pages the connection is not released when the handler returns. Repeated previews accumulate open sockets and transport goroutines until the client timeout, and with a timeout of 0 (see config.go:48) they can be held indefinitely.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "worker.go",
+     "line": 20,
+     "title": "AddResolved uses a value receiver, so the counter is never incremented",
+     "description": "`func (m Metrics) AddResolved()` increments a copy of the struct that is discarded on return. The `resolved` figure in /stats stays 0 regardless of traffic through /l/{code} and /out. The method also copies the mutex.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "store.go",
+     "line": 123,
+     "title": "SuccessRate integer division yields 0 unless every link was used",
+     "description": "`used / len(s.links) * 100` evaluates the division first. Any fraction below 1 truncates to 0, so /stats reports a success_rate of 0 or 100 and nothing in between.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "store.go",
+     "line": 134,
+     "title": "Delete does not return the owner's quota slot",
+     "description": "Delete is documented to give the owner their quota slot back, but it only does `_ = l.Owner`. Counts in /admin/quotas therefore only ever grow. The other removal paths (Resolve on expiry, Prune, and the janitor loop at worker.go:53) also skip the decrement, and Import never increments, so the counts drift from the actual number of links.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "export.go",
+     "line": 60,
+     "title": "WriteSnapshot ignores the rename error and can silently lose the snapshot",
+     "description": "The temporary file is created in /tmp and renamed into `dir`. When these are on different filesystems, which is common with tmpfs /tmp, os.Rename fails with EXDEV. That error is discarded and the function returns nil, so the caller believes a snapshot was saved when none was. The Close error is also ignored, and there is no Sync, so the documented guarantee that the bytes are on disk before the move does not hold.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "config.go",
+     "line": 116,
+     "title": "Validate always returns nil, and main never calls it",
+     "description": "Validate collects problems but only logs them and then returns nil, so it can never refuse a bad configuration as documented. main also goes straight from LoadConfig to serving without calling it. Invalid ports, negative cache sizes and non-positive timeouts all reach the running server.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "config.go",
+     "line": 39,
+     "title": "Unparseable LINKD_PORT silently becomes port 0",
+     "description": "The Atoi error is discarded and its zero result is assigned to cfg.Port. A typo such as `LINKD_PORT=8080x` makes the server listen on `:0`, a random ephemeral port, with no error explaining why it is unreachable on the expected one.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "config.go",
+     "line": 48,
+     "title": "Invalid LINKD_TIMEOUT_MS sets the timeout to 0 instead of keeping the default",
+     "description": "On a parse error the code logs \"keeping default\" but falls through and assigns `ms` anyway, which is 0 for a non-numeric value. An http.Client with Timeout 0 has no timeout, so preview requests to a stalled target can hang indefinitely.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "config.go",
+     "line": 54,
+     "title": "LINKD_CACHE_TTL_MS is interpreted as seconds",
+     "description": "The variable is documented as milliseconds but is multiplied by time.Second, so the TTL is 1000 times too long. A setting of 300000 (5 minutes) becomes roughly 3.5 days.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "config.go",
+     "line": 68,
+     "title": "LINKD_FETCH_LIMIT is parsed and then discarded",
+     "description": "The validated value is assigned to the blank identifier instead of cfg.FetchLimit, so the setting has no effect and FetchLimit is always 32.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "main.go",
+     "line": 64,
+     "title": "Invalid ttl in createLink produces an already-expired link",
+     "description": "The Atoi error is ignored, so a value like \"24h\" gives a ttl of 0 and the API returns 201 for a link that is expired on creation and will be swept by the janitor. Negative values are accepted the same way, and very large hour counts overflow time.Duration.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "main.go",
+     "line": 151,
+     "title": "Permanent redirect in /out lets browsers skip the click counter",
+     "description": "The handler exists so that every click is counted, but it responds with 301. Browsers may cache a permanent redirect and go directly to the destination on later clicks, so repeat clicks never reach the server and are not counted.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "main.go",
+     "line": 182,
+     "title": "Reports and stats silently cover only 1000 links",
+     "description": "report exports `s.store.Page(0, 1000)`, and stats at line 165 averages hits over the same call. Once the store holds more than 1000 links, the CSV omits the rest with no indication, and hits_per_link is computed from an arbitrary subset that changes with map iteration order on each request.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.go",
+     "line": 98,
+     "title": "Pagination over random map order duplicates and skips links",
+     "description": "Each Page call rebuilds `all` from map iteration, whose order Go randomizes per iteration. Consecutive requests with offset=0 and offset=20 slice two different orderings, so a client paging through GET /links sees some links twice and never sees others, even when the store is unchanged.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "export.go",
+     "line": 21,
+     "title": "CSV fields are written without quoting",
+     "description": "Target and Owner are interpolated directly into comma-separated rows. URLs may legally contain commas and Owner is arbitrary request input that may contain commas, quotes or newlines, so such records shift columns or split into extra rows. ArchiveAll has the same defect on line 42.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "export.go",
+     "line": 40,
+     "title": "ArchiveAll holds every file open and ignores write errors",
+     "description": "`defer f.Close()` inside the loop keeps one descriptor open per owner until the function returns, so a large number of owners can exhaust the file descriptor limit and abort the archive partway. The WriteString and Close errors are also discarded, so a full disk yields truncated files while the function returns nil.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "export.go",
+     "line": 36,
+     "title": "Owners with the same base name overwrite each other's archive",
+     "description": "The filename is `filepath.Base(owner)`, so distinct owners such as `team-a/bob` and `team-b/bob` both map to `bob.csv`. os.Create truncates the file on the second one, losing the first owner's data, and support could hand over the wrong owner's links.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "cache.go",
+     "line": 79,
+     "title": "Set on a full cache deadlocks, and eviction is not LRU",
+     "description": "Set holds `c.mu.Lock()` when it calls evict, and evict calls `c.Get`, which takes `c.mu.RLock()` on the same non-reentrant mutex. The first Set at capacity hangs forever, even with a single goroutine. Even without the hang, evict removes whichever key map iteration yields first, contrary to the documented least-recently-used behavior, and never compares `used`.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "cache.go",
+     "line": 92,
+     "title": "Delete returns without unlocking when the code is absent",
+     "description": "The early return on a missing key leaves `c.mu` locked, so every later cache operation blocks forever. This happens without any caller mistake: when an entry has already been evicted or expired through Get, its TTL timer still fires and calls Delete for the missing code.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "cache.go",
+     "line": 71,
+     "title": "Stale timers expire refreshed entries early, and the timers map grows without bound",
+     "description": "When a code is Set again, the previous timer is overwritten in the map but not stopped, so it still fires and deletes the refreshed entry before its new TTL ends. Nothing ever removes keys from `c.timers`, including Delete, which is documented to stop the scheduled work, so the map keeps one timer per code ever cached despite the cache being bounded.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "auth.go",
+     "line": 84,
+     "title": "RequireAdmin rejects every session, including admins",
+     "description": "`s.Role != \"admin\" || s.Role != \"owner\"` is true for every possible role, since no string equals both. Any handler that uses this check will refuse administrators. It has no callers yet. The doc comment allows only the admin role, so accepting \"owner\" also contradicts the stated contract.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.go",
+     "line": 78,
+     "title": "Rename validates the source code twice and never the destination",
+     "description": "The second check repeats `validateCode(from)` instead of checking `to`. A link can be renamed to an empty string, or to a code containing slashes or other invalid characters, after which it cannot be reached through /l/{code}.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.go",
+     "line": 190,
+     "title": "Import is not atomic and overwrites existing links",
+     "description": "Links are stored as they are validated, so when a later entry fails validation the earlier ones remain, contrary to the all-or-nothing contract. A code that already exists in the store, or is duplicated in the batch, silently replaces the other link.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.go",
+     "line": 159,
+     "title": "Several Store helpers return results that contradict their contracts",
+     "description": "ByOwner uses `strings.Contains`, so asking for \"bob\" also returns \"bobby\", and an empty owner matches everyone. Top (line 146) sorts ascending and returns the least followed links. Extend (line 173) revives links that have already expired, although expiry is documented as final. Prune (line 205) returns the number of links remaining instead of `removed`. Quotas (line 180) returns the live internal map instead of a snapshot, so a caller's changes alter the store.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "worker.go",
+     "line": 112,
+     "title": "A malformed target makes CheckTargets crash the process",
+     "description": "When http.NewRequest fails, mustHead logs and returns a nil request, which CheckTargets passes to `client.Do`, causing a nil pointer dereference. This runs in a separate goroutine with no recover, so it terminates the whole server. Store.Create checks only the URL prefix, so a target like `http://%zz` can be stored and trigger it.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "store.go",
+     "line": 26,
+     "title": "Store maps are accessed from concurrent handlers with no lock",
+     "description": "Store has no mutex, but net/http runs every handler in its own goroutine. Create writes s.links and s.quota, Resolve deletes from the map and increments l.Hits, Delete deletes, and Page/SuccessRate/Prune iterate. Interleaving: POST /links executes s.links[code] = l while GET /links ranges over s.links in Page. The Go runtime then aborts with 'fatal error: concurrent map iteration and map write' (or 'concurrent map writes'). That error cannot be recovered, so the process dies and every in-memory link is lost. l.Hits++ is also an unsynchronized read-modify-write, so parallel redirects lose hits.",
+     "lens": "review-concurrency",
+     "severity": "critical"
+    },
+    {
+     "file": "worker.go",
+     "line": 51,
+     "title": "Janitor iterates and deletes from the store's map without synchronization",
+     "description": "The janitor goroutine started in main ranges over s.links and deletes from it directly, bypassing Store's methods. Interleaving: the one-minute tick fires and the goroutine is mid-range while a handler runs Store.Create or Store.Resolve on the same map. The runtime aborts with an unrecoverable concurrent map access error, killing the server and losing all in-memory links. Adding a lock inside Store's methods will not fix this, because this loop never calls them.",
+     "lens": "review-concurrency",
+     "severity": "critical"
+    },
+    {
+     "file": "worker.go",
+     "line": 20,
+     "title": "AddResolved uses a value receiver, copying the mutex and losing every increment",
+     "description": "func (m Metrics) AddResolved() receives a copy of the struct, including its sync.Mutex. It locks the copy's mutex and increments the copy's counter, so the shared resolved count stays 0 on /stats. The copy is also an unsynchronized read that races with AddCreated. If the copy is taken while another goroutine holds m.mu in AddCreated or Snapshot, the copied mutex is already in the locked state and nobody will ever unlock it. The redirect or /out handler then blocks forever in m.mu.Lock() and leaks its goroutine and connection.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "store.go",
+     "line": 108,
+     "title": "Page hands out live *Link pointers that are read while Resolve mutates them",
+     "description": "Page returns the store's own *Link values. Callers read them after the method returns: listLinks JSON-encodes them, stats sums l.Hits, and ExportCSV formats l.Hits. Interleaving: GET /links is encoding a link while GET /l/{code} runs l.Hits++ on the same object, or Extend/Rename rewrites the multi-word ExpiresAt or Code field. That is a data race and can produce torn values. It remains even after a mutex is added inside Store, because the reads happen outside the critical section. Create (line 55), Top and ByOwner leak live pointers in the same way.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "auth.go",
+     "line": 26,
+     "title": "Authenticator.sessions map is shared across requests without a lock",
+     "description": "Middleware calls Verify on every request, and Verify ranges over a.sessions. Issue writes to that map and Revoke deletes from it, with no synchronization. Interleaving: one request is iterating in Verify while another goroutine issues or revokes a token. The runtime aborts the whole process with 'concurrent map iteration and map write'. Issue and Revoke have no caller in this tree yet, but no request can authenticate until sessions are issued, so the crash becomes reachable as soon as login or logout is wired up.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "cache.go",
+     "line": 92,
+     "title": "Cache.Delete returns with the mutex held when the code is absent",
+     "description": "Delete takes c.mu.Lock() and, if the code is not in the map, returns without unlocking. The TTL timers make this easy to hit. Set schedules c.Delete(code) after ttl, but evict, Get's expiry branch or an earlier Delete may already have removed the entry without stopping that timer. When the timer fires, Delete finds nothing and returns still holding the write lock. Every later Get, Set or Delete then blocks forever. No handler calls the cache yet, but this wedges it permanently once it is used.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "cache.go",
+     "line": 79,
+     "title": "evict calls Get while Set holds the write lock, causing a self-deadlock",
+     "description": "Set acquires c.mu.Lock() and calls evict when the cache is full. evict calls c.Get, which calls c.mu.RLock() on the same RWMutex. Go's RWMutex is not reentrant, so the goroutine blocks on itself while holding the write lock, and every other cache user blocks behind it. No race is needed: the first Set on a full, non-empty cache hangs deterministically. No handler calls Set yet, but any use that fills the cache will hang.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "cache.go",
+     "line": 44,
+     "title": "Cache.Get mutates the map and entry while holding only a read lock",
+     "description": "Get holds RLock, which admits any number of readers at once, yet it runs delete(c.m, code), writes e.used and increments c.hits. Interleaving: two goroutines Get the same expired code, both pass the expiry check and both delete from the map, which can trigger the unrecoverable 'concurrent map writes' or 'concurrent map read and map write' error and kill the process. On the hit path, c.hits++ loses updates and e.used is a racy multi-word write. This contradicts the documented guarantee that every method is safe for concurrent use. Get is not called from a handler yet.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "cache.go",
+     "line": 54,
+     "title": "Peek reads the map without a lock, and Warm's Peek-then-Set is not atomic",
+     "description": "Peek reads c.m with no lock. Warm is documented to run on the janitor goroutine while handlers serve, so a Peek that overlaps a handler's Set can abort the process with 'concurrent map read and map write'. Warm is also a check-then-act race: Peek returns false, a handler then Sets a fresh target for that code, and Warm's Set overwrites it with the older value from pairs.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "cache.go",
+     "line": 71,
+     "title": "Old TTL timers are never stopped, so they delete refreshed entries early",
+     "description": "Set overwrites c.timers[code] without stopping the previous timer, and Delete and evict neither stop timers nor remove them from c.timers. Scenario: Set(\"abcd\") at t=0 and again at t=ttl-1s. The first timer fires at t=ttl and deletes the entry that was refreshed one second earlier. In addition, c.timers keeps one entry for every code ever cached, so memory grows without bound although the cache is meant to be bounded.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "cache.go",
+     "line": 110,
+     "title": "Stats reads the hit counter without synchronization",
+     "description": "Stats returns c.hits with no lock while Get increments it from other goroutines. This is a data race with no visibility guarantee, so the dashboard may read a stale value. It contradicts the documented promise that every method is safe for concurrent use.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "store.go",
+     "line": 180,
+     "title": "Quotas returns the live map, which is then JSON-encoded while Create writes it",
+     "description": "Quotas is documented as returning a snapshot but returns s.quota itself. adminQuotas passes it to json.Encoder, which iterates the map after the method has returned. Interleaving: GET /admin/quotas is encoding while POST /links runs s.quota[owner]++, and the runtime aborts the process with 'concurrent map iteration and map write'. A mutex inside Store alone does not help, because the iteration happens outside it. NewStore currently leaves quota nil, so Create panics on that write today; the race becomes live as soon as the map is initialized.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "worker.go",
+     "line": 68,
+     "title": "wg.Add inside the goroutine lets WarmCache return before the probes finish",
+     "description": "wg.Add(1) runs inside the spawned goroutine. Interleaving: the loop launches all goroutines and the caller reaches wg.Wait() before any of them has been scheduled. The counter is still 0, so Wait returns immediately and the probes keep running in the background. This breaks the documented contract that the function returns after every probe finished. An Add from zero concurrent with Wait is also explicit WaitGroup misuse. WarmCache has no caller in this tree yet.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "worker.go",
+     "line": 101,
+     "title": "CheckTargets leaks goroutines when it returns on the first error",
+     "description": "results is unbuffered and CheckTargets returns at the first error it receives. Scenario: with 10 links, if the first result received is an error, the other 9 goroutines finish their requests and block forever on 'results <- ...' because nobody receives any more. Each failing call permanently leaks up to len(links)-1 goroutines. The remaining probes are not abandoned as documented either, since nothing cancels their requests. CheckTargets has no caller in this tree yet.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "worker.go",
+     "line": 90,
+     "title": "A malformed target panics inside a probe goroutine and kills the process",
+     "description": "mustHead logs the error and returns a nil request when http.NewRequest fails, and the goroutine passes it straight to client.Do, which dereferences it. A target such as \"http://%zz\" passes Store.Create's prefix check but fails URL parsing. The panic occurs in a goroutine with no recover, and net/http's per-handler recovery does not cover goroutines started by application code, so the whole server exits. CheckTargets has no caller in this tree yet.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "main.go",
+     "line": 96,
+     "title": "preview ignores request cancellation and never closes the response body",
+     "description": "s.client.Get(target) is not tied to r.Context(), so when the caller disconnects, the handler goroutine keeps waiting on a slow target for up to the client timeout. resp.Body is also never closed. For any target larger than the 4096-byte limit, the body is not read to EOF, so the transport's connection and its goroutines stay alive until the client timeout fires. If the timeout is 0, which a non-numeric LINKD_TIMEOUT_MS produces, they can stay alive indefinitely. Repeated previews of large or slow targets accumulate connections and goroutines.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "main.go",
+     "line": 49,
+     "title": "HTTP server runs with no read, write or idle timeouts",
+     "description": "http.ListenAndServe uses a Server with every timeout set to zero. A client that opens connections and sends its headers or its POST /links body one byte at a time holds a goroutine and a file descriptor per connection indefinitely. Header reading happens before the auth middleware, so no token is needed. Enough such connections exhaust file descriptors and stop the server accepting real traffic.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "export.go",
+     "line": 26,
+     "title": "Concurrent reports with the same name overwrite each other's file mid-read",
+     "description": "ExportCSV derives a fixed path from the name, defaulting to links.csv, and os.WriteFile truncates that file in place. The report handler then reopens it by path with http.ServeFile. Interleaving: request A writes links.csv and starts serving it, then request B calls ExportCSV with the same or no name and truncates the file. A streams an empty or partial CSV, or fewer bytes than the Content-Length it announced. Two overlapping writes can also interleave their contents. The function is documented as writing one report per request, but requests share the file.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "main.go",
+     "line": 156,
+     "title": "Admin check trusts the client-supplied X-Admin header",
+     "description": "adminQuotas authorizes on r.Header.Get(\"X-Admin\") == \"true\". Nothing in the middleware sets or strips that header, so it comes straight from the client. Any user with an ordinary session can send `X-Admin: true` to GET /admin/quotas and read every owner's name and link count. The session's Role is never consulted.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "main.go",
+     "line": 135,
+     "title": "deleteLink has no ownership check, so any user can delete any link",
+     "description": "The comment says a link may only be deleted by its creator, with the owner taken from the session. The handler instead calls s.store.Delete(code) without looking at X-Owner or the link's Owner. An authenticated user can enumerate all codes with GET /links and send DELETE /links/{code} for each, destroying other users' links. The store is in memory only, so they cannot be recovered.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "main.go",
+     "line": 96,
+     "title": "SSRF: preview fetches arbitrary user-supplied URLs and returns the body",
+     "description": "Store.Create only checks for an http:// or https:// prefix, and preview then calls s.client.Get(target) and returns up to 4096 bytes of the response. An attacker creates a link to http://169.254.169.254/... or http://127.0.0.1:<port>/ and requests /preview/{code} to read cloud metadata or internal services. The default client also follows redirects, so a public URL can bounce to an internal one. The inverted expiry check in Resolve does not prevent this: a link created with \"ttl\":\"0\" resolves until the janitor removes it.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "export.go",
+     "line": 16,
+     "title": "Path traversal in the report name allows writing .csv files outside the export dir",
+     "description": "GET /report passes ?name= unchecked into filepath.Join(dir, name+\".csv\"). Join cleans `..` but does not confine the result, so name=../../../../home/app/data/customers resolves outside ExportDir. os.WriteFile then truncates and overwrites any .csv file the service user can write. Part of the content is attacker-controlled, because link targets and owners are written unescaped. With an empty store the target file is still replaced by just the header line. The comment claiming the name is confined to dir is false.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "auth.go",
+     "line": 61,
+     "title": "Verify never checks ExpiresAt, so session tokens do not expire",
+     "description": "Issue sets a 12-hour ExpiresAt and Verify's comment promises an error once the lifetime has run out, but Verify returns the session on any token match. A token leaked through logs, a proxy or an old device keeps working until the process restarts.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "auth.go",
+     "line": 53,
+     "title": "Full session token is written to the log",
+     "description": "Issue logs `issued token %s for %s` with the complete bearer token and its owner. Anyone who can read the service logs or a log aggregator can copy a token and act as that user, including admins. Because Verify ignores expiry, old log lines stay usable for the life of the process.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "auth.go",
+     "line": 78,
+     "title": "BearerToken panics when the Authorization header is missing or has no space",
+     "description": "strings.Split(h, \" \") on an empty or single-word header returns one element, so parts[1] panics with index out of range. BearerToken runs in Middleware before authentication, so any anonymous request triggers it. net/http recovers the panic, but the client gets a dropped connection instead of a 401, and each request writes a full stack trace to the log. An unauthenticated attacker can use this to flood the logs. The scheme is also never checked, so `Basic xyz` is treated as a bearer token.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "main.go",
+     "line": 67,
+     "title": "createLink takes the owner from the request body instead of the session",
+     "description": "store.Create receives req.Owner from the JSON body, while the authenticated owner that Middleware puts in X-Owner is ignored. Any user can create links attributed to someone else, for example a malicious target under another user's name, and charge them to that user's quota. This also undermines any ownership check added to deleteLink, because the stored Owner is not trustworthy.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "main.go",
+     "line": 128,
+     "title": "listLinks returns every owner's links to any authenticated user",
+     "description": "GET /links returns s.store.Page(offset, size) over the whole store with no owner filter. Each serialized Link includes Code, Target and Owner. Any user can page through and harvest other users' private target URLs, which may carry embedded tokens, along with the codes needed to attack /links/{code}.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "main.go",
+     "line": 182,
+     "title": "report exports all owners' links without an authorization check",
+     "description": "GET /report writes s.store.Page(0, 1000) to a CSV and streams it back to whoever asked. export.go itself notes that the report carries every owner's links, yet the handler checks neither role nor owner. Any ordinary session can therefore download other users' codes, targets and owner names.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "export.go",
+     "line": 26,
+     "title": "Export files are created with mode 0666, readable by other local users",
+     "description": "The comment says nobody else on the box may read the report, but os.WriteFile uses 0666. With the common umask 022 the file becomes 0644, so any local account that can reach the directory can read every owner's links. With a permissive umask they can also modify it. ArchiveAll has the same problem at line 36, because os.Create also uses 0666.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "store.go",
+     "line": 53,
+     "title": "Unsynchronized store maps let concurrent requests crash the whole process",
+     "description": "Store.links is read and written by concurrent HTTP handlers (Create, Resolve, Delete, Page) and by the janitor goroutine in worker.go with no lock. Go detects concurrent map access and raises a fatal error that net/http's recover cannot catch. An authenticated user sending parallel POST /links and GET /links requests can terminate the service, which also loses every link because the store is in memory only.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "main.go",
+     "line": 151,
+     "title": "Open redirect: /out sends callers to any URL in ?next=",
+     "description": "out passes the raw next parameter to http.Redirect with no validation. A link such as https://<trusted-host>/out?next=https://evil.example/login carries the service's domain but lands on a phishing page. The endpoint is meant for email templates, where users are expected to trust such links. The 301 status is also cacheable, so browsers may remember the redirect. Exposure is currently limited because the route sits behind the bearer-token middleware, but it becomes fully exploitable once email clicks are made to work.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "auth.go",
+     "line": 84,
+     "title": "RequireAdmin's condition is always true, so it rejects real admins",
+     "description": "`s.Role != \"admin\" || s.Role != \"owner\"` holds for every possible role, so RequireAdmin denies everyone. It fails closed, but the only role-based authorization helper is unusable, and the one admin endpoint relies on a spoofable header instead. Wiring this helper into adminQuotas without fixing it would lock out all administrators.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "auth.go",
+     "line": 70,
+     "title": "Passwords are hashed with a single unsalted SHA-256",
+     "description": "HashPassword is documented as producing the value stored in the user table, but it is one fast SHA-256 pass with no salt. If that table leaks, an attacker can test billions of guesses per second on a GPU or use precomputed tables, and users with the same password share the same hash. No caller exists in this repository yet, so it should be fixed before hashes are stored.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "export.go",
+     "line": 21,
+     "title": "CSV and formula injection through unescaped link fields",
+     "description": "Rows are built with fmt.Sprintf(\"%s,%s,%s,%d\\n\") from Target and Owner, both supplied by the user in POST /links. A value containing commas or newlines forges extra columns or rows, for example links attributed to another owner. An owner such as `=HYPERLINK(\"https://evil.example/?\"&A1,\"open\")` is evaluated as a formula when support or an admin opens the export in a spreadsheet. ArchiveAll has the same flaw at line 42.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "export.go",
+     "line": 36,
+     "title": "ArchiveAll can mix up owners whose names share a base name",
+     "description": "The per-owner file name is filepath.Base(owner)+\".csv\", so distinct owners `bob` and `x/bob` map to the same bob.csv. The second os.Create truncates the first, and both handles stay open until return, so the file ends up holding the wrong or overlapping owner's data. Owner strings are currently chosen freely in POST /links, so an attacker can pick `x/bob` deliberately. Support would then hand one owner's links to another, which is exactly what the function promises to avoid. Nothing calls it in this repository yet.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "store.go",
+     "line": 159,
+     "title": "ByOwner matches by substring and returns other owners' links",
+     "description": "The contract is `exactly this owner`, but the filter is strings.Contains(l.Owner, owner). A user named `ann` would receive links belonging to `joanna` and `annette`, and an empty owner matches everyone. ByOwner has no caller yet, but it is the natural helper for scoping /links and /report per owner, where this would become a cross-tenant leak.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "main.go",
+     "line": 49,
+     "title": "HTTP server has no read or idle timeouts, allowing Slowloris exhaustion",
+     "description": "http.ListenAndServe uses a server with no ReadHeaderTimeout, ReadTimeout or IdleTimeout. An unauthenticated client can open many connections and trickle header bytes indefinitely. Each one holds a goroutine and a file descriptor until the service can no longer accept connections. Authentication does not help, because it runs only after the headers are fully read.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "main.go",
+     "line": 58,
+     "title": "createLink decodes an unbounded request body into memory",
+     "description": "json.NewDecoder(r.Body).Decode reads with no size limit. An authenticated user can send a body with a multi-gigabyte target string, which the decoder buffers in full and the store then keeps for the link's lifetime. A few such requests can exhaust memory and kill the process.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "auth.go",
+     "line": 44,
+     "title": "Session tokens are generated with math/rand instead of crypto/rand",
+     "description": "Issue builds bearer tokens from rand.Intn in math/rand, which is documented as unsuitable for security-sensitive work. With the go 1.22 requirement in go.mod, the unseeded global source is randomly seeded and ChaCha8-based, so tokens are not practically predictable today. That safety is an implementation detail: a rand.Seed call anywhere in the program or a dependency, or GODEBUG=randautoseed=0, makes the global sequence deterministic and lets an attacker compute other users' tokens.",
+     "lens": "review-security",
+     "severity": "low"
+    },
+    {
+     "file": "auth.go",
+     "line": 32,
+     "title": "Hardcoded fallback secret is used silently when LINKD_SECRET is unset",
+     "description": "NewAuthenticator falls back to the source-visible constant \"dev-secret-do-not-use\" without any warning. The secret field is not used by any code today, so there is no current exploit. As soon as it signs or encrypts something, a deployment missing the variable would accept values forged by anyone who has read the source.",
+     "lens": "review-security",
+     "severity": "low"
+    },
+    {
+     "file": "auth.go",
+     "line": 96,
+     "title": "401 response echoes the submitted token",
+     "description": "The unauthorized response body includes `(token <token>)`. A mistyped or revoked credential, or one meant for another service, is copied into response bodies, where client error logs, monitoring tools and proxies that record error responses will store it in plain text.",
+     "lens": "review-security",
+     "severity": "low"
+    },
+    {
+     "file": "main.go",
+     "line": 193,
+     "title": "Wildcard CORS with credentials is configured on every JSON response",
+     "description": "writeJSON sets Access-Control-Allow-Origin: * together with Allow-Credentials: true, including on the admin endpoint. It has no effect today: the headers are set after w.WriteHeader(status), so they are never sent, and browsers refuse this pair for credentialed requests. Correcting the header order, which is needed for Content-Type to work, would activate the wildcard and let any website read these responses wherever it can supply a token or reach a deployment that authenticates by network position.",
+     "lens": "review-security",
+     "severity": "low"
+    },
+    {
+     "file": "main.go",
+     "line": 184,
+     "title": "report error exposes filesystem paths to the client",
+     "description": "On failure the handler returns the export directory and the raw OS error, which includes the full resolved path. Combined with the unchecked name parameter, a caller can probe the filesystem: distinct `no such file or directory`, `permission denied` and `is a directory` errors reveal which directories exist and what the service user can write.",
+     "lens": "review-security",
+     "severity": "low"
+    }
+   ],
+   "steps": [
+    {
+     "usage": {
+      "input_tokens": 6,
+      "output_tokens": 11486,
+      "cache_read_tokens": 71335,
+      "cache_write_tokens": 27079,
+      "cost_usd": 0.46064299999999997,
+      "cost_known": true
+     },
+     "duration_ms": 89837,
+     "failed": false,
+     "output_bytes": 21058
+    },
+    {
+     "usage": {
+      "input_tokens": 6,
+      "output_tokens": 8627,
+      "cache_read_tokens": 76313,
+      "cache_write_tokens": 28937,
+      "cost_usd": 0.4193226,
+      "cost_known": true
+     },
+     "duration_ms": 70324,
+     "failed": false,
+     "output_bytes": 16570
+    },
+    {
+     "usage": {
+      "input_tokens": 6,
+      "output_tokens": 10622,
+      "cache_read_tokens": 66933,
+      "cache_write_tokens": 27707,
+      "cost_usd": 0.44750660000000003,
+      "cost_known": true
+     },
+     "duration_ms": 84317,
+     "failed": false,
+     "output_bytes": 20454
+    }
+   ],
+   "review_errors": []
+  }
+ ]
+}

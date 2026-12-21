@@ -1708,3 +1708,34 @@ ollama-direct@deepseek-v4.1-flash:1214-cloud
 #   1214 in astra's seat: 431. Alone it finds as much as beam (360 vs 357), but
 #   more of it is what the other two seats already find.
 # NOT a seat: it loses 12 in beam's, and as a 4th seat adds 6.
+
+# Claude Opus 5.6 and Sonnet 5.6 -- released and benched 2026-12-21 on operator
+# request, through claude-opus.yaml with the model swapped, effort high like the
+# 5.5 rows. Cards (platform.claude.com, same day): Opus 5.6 is Opus 5.5's
+# unchanged; Sonnet 5.6 is Sonnet 5.5's with cached input halved to $0.10. The
+# CLI's summed cost_usd ($9.75 and $5.14) reproduces on both.
+claude-opus-5-6
+claude-sonnet-5-6
+#
+# MEASURED 2026-12-21, full 8-target grid, 1 repeat each, 0 errors, 0 contract
+# failures, 0 timeouts.
+#
+#   claude-opus-5-6    391/484  2nd of 59  ~$9.75   1789s
+#   claude-opus-5-5    371/484             ~$10.02  2016s
+#   claude-sonnet-5-6  369/484  8th        ~$5.14   1493s
+#   claude-sonnet-5-5  371/484             ~$4.93   1605s
+#              go design rust java typescript csharp cpp python
+#   opus-5-6   44  19     55   60   51         55     53  54
+#   opus-5-5   42  17     52   55   53         53     51  48
+#   sonnet-5-6 45  20     49   54   53         47     52  49
+#   sonnet-5-5 44  18     49   54   49         51     55  51
+#
+# PANEL, first run per target, non-retired seeds, [X, gpt-6.3-astra,
+# ollama-codex@beam] with X in the Anthropic seat:
+#   sonnet-5-5 (seated) 441 | sonnet-5-6 441 (+8 / -8) | opus-5-6 444 | opus-5-5 445
+# NOT A SEAT, either: Sonnet 5.6 changes nothing measurable, Opus 5.6 buys 3 seeds
+# (inside the noise) for about twice the seat's cost. Opus 5.6 is the candidate for
+# the deciding roles and the coder (claude-opus.yaml, claude-coder.yaml), at the
+# same card -- but this bench measures reviewing, not judging or coding.
+# DEPLOYED 2026-12-21 on operator decision, both: opus-5-6 in claude-opus.yaml and
+# claude-coder.yaml, sonnet-5-6 in the panel seat (claude-sonnet.yaml).
