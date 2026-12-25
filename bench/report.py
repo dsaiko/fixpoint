@@ -205,6 +205,16 @@ RATES = {
     # card (PrimeIntellect's cheapest endpoint is half), so it is the price a
     # sweep is billed at, not a floor.
     "qwen/qwen4-35b-a3b": (0.06, 0.36, 0.003),
+    # Hy4.1 flash and Mistral 5 Flash, OpenRouter endpoint cards read 2026-12-25, the
+    # cheapest endpoint of each (Tencent; Mistral's lower tier). The other endpoint is
+    # dearer (DeepInfra 1.6x, Mistral's second 1.25x) and the serving one is not
+    # recorded, so both rows are a LOWER BOUND.
+    "tencent/hy4.1-flash": (0.035, 0.1405, 0.0015),
+    "mistralai/mistral-5-flash": (0.084, 0.24, 0.01),
+    # Gemini Helium, OpenRouter list card read 2026-12-25: $1.50 / $7.50 per MTok,
+    # cached $0.075 (a half-price and a 1.8x tier are also listed). Routed through
+    # codex@ like Argon. The account was billed $4.42 for the sweep.
+    "codex@google/gemini-helium": (1.50, 7.50, 0.075),
     # Self-served (vllm@) rows have no per-token price: the bill is GPU hours.
     # They are priced at the rate card of the model they are paired with, so
     # $/point compares TOKEN efficiency on the same scale -- which is the whole

@@ -1,0 +1,284 @@
+{
+ "run": "20261225-013353",
+ "task": "design",
+ "target": "design",
+ "model": "mistralai/mistral-5-flash",
+ "repeat": "1",
+ "rounds": [
+  {
+   "findings": [
+    {
+     "file": "DESIGN.md",
+     "line": 49,
+     "title": "Clearing the whole outbox drops edits made during sync",
+     "description": "The request contains a snapshot of the outbox, but edits can still be appended while the POST is in flight. Step 4 then clears the outbox rather than deleting only the transmitted rows, so a new edit that was never sent or acknowledged is erased when the response arrives. Concurrent desktop and CLI syncs widen the race.",
+     "lens": "design-failure",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 72,
+     "title": "Authentication failures permanently delete unsynced work",
+     "description": "Revocation, password change, or local token corruption wipes notes.db, including outbox rows that have never reached the server. A user who signs in again cannot recover those offline edits, violating the primary goal that an offline edit is never lost.",
+     "lens": "design-failure",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 56,
+     "title": "Retries are not idempotent",
+     "description": "A timeout or connection drop can occur after Postgres commits but before the client receives the response. The client then resends the identical batch, but the protocol has no batch or edit idempotency key, and the server uses its own BIGSERIAL key with no stated uniqueness or deduplication on the client ID. A retry can therefore insert duplicate notes or reapply edits.",
+     "lens": "design-failure",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 52,
+     "title": "Wall-clock cursors permanently skip changes",
+     "description": "The cursor and changes query use client-controlled modified_at with a strict greater-than comparison. If another device's clock is behind, its edit receives a timestamp older than the existing cursor and is never returned; a late-arriving row equal to the cursor is also excluded. Devices can consequently diverge permanently.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 61,
+     "title": "Clock-based last-write-wins discards valid offline edits",
+     "description": "NTP does not prevent clock skew. A device with a fast clock can overwrite another device's newer real edit, and the failure-handling section immediately deletes the losing body. This causes irreversible data loss during ordinary multi-device conflicts and contradicts the goal that offline edits are never lost.",
+     "lens": "design-failure",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 24,
+     "title": "Random 32-bit note IDs collide at the target scale",
+     "description": "Random 32-bit IDs are subject to birthday collisions. Even when scoped per user, hundreds of notes per user across 50k users creates a substantial collision chance; globally scoped lookup makes collisions near certain. Because the client ID is only a secondary lookup column with no stated uniqueness constraint, an edit can overwrite the wrong note or make lookup ambiguous. The server's BIGSERIAL key does not repair client identity collisions.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 98,
+     "title": "Validation responses can acknowledge edits that were never applied",
+     "description": "The server says rows before a failing row stay applied but defines no result for the failing and subsequent rows. The failure posture defines acknowledgment as receiving any server response for the batch, while the client clears its outbox on acknowledgment. A validation response can therefore clear row N and later edits that were never applied; retrying instead resends the applied prefix. The partial-commit statement also conflicts with the claimed single-transaction rollback behavior.",
+     "lens": "design-failure",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 43,
+     "title": "Unbounded single-request uploads can permanently wedge sync",
+     "description": "Outbox rows and note bodies are uncapped, every row carries a full body copy, and the entire outbox is sent in one JSON POST. The server also has no request timeout. A long offline period or large notes can exhaust disk and memory and hold database transactions and connections indefinitely; retrying the same oversized batch provides no way to drain the backlog gradually.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 83,
+     "title": "The changes query scans, sorts, and returns unbounded data",
+     "description": "The user_id and modified_at filter and ordering have no supporting index; the note_id primary key does not serve this query. Every sync can therefore scan and sort the shared notes table, while returning every matching row makes response size grow with offline time and history. At 50k users and frequent syncs, Postgres saturates before the stateless application tier does.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 143,
+     "title": "Recovery creates an uncontrolled Postgres thundering herd",
+     "description": "All clients reconnect at once, every client uses the same backoff schedule without jitter, and there is no per-user rate limit. Adding round-robin application instances does not add write capacity to shared Postgres, so the retry spike can keep the database saturated and prevent recovery. A buggy or malicious tight-loop client can also consume unbounded resources.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 117,
+     "title": "Load-balancer health reports a broken dependency as healthy",
+     "description": "During a Postgres outage, /sync returns 500 while /healthz remains 200 because it checks only process liveness. Since the load balancer uses this probe for removal, broken instances stay in rotation and health signals do not distinguish a usable service from one whose only dependency is down.",
+     "lens": "design-failure",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 123,
+     "title": "Stuck clients and device-level divergence are not observable",
+     "description": "A client stuck in the retry loop still sends requests, contrary to the claim that it stops sending them. Aggregate endpoint metrics cannot identify a device with an old outbox or last successful sync, no alert covers clients that never sync, and no sync audit trail exists. Support therefore cannot meet the dashboard-only diagnosis goal and must rely on tickets.",
+     "lens": "design-failure",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 128,
+     "title": "Rolling deployment and migration claims are incompatible",
+     "description": "Rolling deploys necessarily run old and new versions concurrently; quick deploys do not prevent overlap. Running a migration before the new version starts while old instances still serve can break old code. Shutdown without draining also kills in-flight commits whose retries are not idempotent, and no protocol negotiation or rollback compatibility is defined.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 133,
+     "title": "Backup policy cannot meet the durability and recovery goals",
+     "description": "Nightly dumps expose up to roughly 24 hours of acknowledged edits to loss on database failure, with no WAL archiving or point-in-time recovery described. Restore is unrehearsed and has no RTO or cutover validation, so time to a trusted service is unknown. There is also no client resynchronization or epoch procedure for cursors and already-cleared outboxes after a restore.",
+     "lens": "design-failure",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 152,
+     "title": "Retention leaves personal data and storage growing forever",
+     "description": "Deleted rows remain indefinitely even though note bodies are uncapped, and account deletion deliberately leaves all note rows with only hypothetical later cleanup. Account deletion therefore does not erase note content, backups retain it as well, and storage growth contradicts the assumption of a small working set.",
+     "lens": "design-failure",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 72,
+     "title": "Authentication failure deletes the only copy of offline edits",
+     "description": "A refresh 401 wipes notes.db, including the outbox, without checking whether its edits reached the server. Revocation, password change, or token corruption can therefore permanently delete notes that were never acknowledged, directly violating the never-lost goal.",
+     "lens": "design-data",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 49,
+     "title": "Acknowledging one batch can clear edits that were never sent",
+     "description": "The client sends the outbox and later clears the entire outbox. An edit appended while the POST is in flight, including one from the other desktop or CLI process sharing notes.db, was not in that batch but is deleted by the clear. It is lost locally and never sent to the server.",
+     "lens": "design-data",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 31,
+     "title": "Note and outbox copies have no atomic write or writer-ownership protocol",
+     "description": "The current body lives in the note table and is duplicated in every outbox row, but the design defines no transaction spanning those writes for the desktop and CLI processes sharing the file. A crash between the note update and outbox append leaves a visible edit with nothing to sync; concurrent writers can leave the copies disagreeing.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 111,
+     "title": "Conflict resolution permanently destroys offline work",
+     "description": "The losing body is intentionally discarded, and the server also overwrites superseded bodies. Two devices editing the same note offline therefore cause one user's work to become permanently unrecoverable even when all clocks are correct, contradicting the stated goal that an offline edit is never lost.",
+     "lens": "design-data",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 61,
+     "title": "Wall-clock conflict resolution can select the wrong winner",
+     "description": "The winner is chosen using client wall clocks, and no atomic compare-and-write across the stateless server instances is specified. A skewed clock or concurrent sync can make an older edit overwrite a newer one; a deletion can likewise lose and allow content to reappear.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 52,
+     "title": "The cursor design can permanently skip changes",
+     "description": "Using client modified_at with a strictly-newer query means a later-arriving change with an older or equal timestamp is never returned after the cursor advances. The design also describes only one cursor per user account although devices have independent positions, allowing one device to advance past changes another device has not seen.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 80,
+     "title": "Partial batch responses and retries can lose or corrupt edits",
+     "description": "The server may apply only rows 1 through N-1 and return the failing row, while acknowledgement is defined as receiving a response and the client protocol clears the outbox. The failing row and unattempted suffix can therefore be erased without ever being applied. Retries also resend the same POST without batch or edit idempotency keys, so a lost response can duplicate creates or reapply stale bodies.",
+     "lens": "design-data",
+     "severity": "critical"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 24,
+     "title": "32-bit client note IDs cannot provide reliable identity at the stated scale",
+     "description": "Random 32-bit client IDs have no stated uniqueness constraint or collision handling, while the server introduces a separate BIGSERIAL key and uses the client ID only as a secondary lookup. At 50k users with hundreds of notes each, collisions are expected; edits can become ambiguous or affect the wrong note, and retries can create duplicate mappings.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 159,
+     "title": "Retained data cannot support the stated support and debugging requirement",
+     "description": "There is no device, batch, or sync audit trail, and only the latest note body is retained. Support cannot reconstruct whether a note was never sent, skipped by a cursor, overwritten by a conflict, or deleted, so the requirement to answer why a device lacks a note from dashboards alone cannot be met.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 32,
+     "title": "The unbounded outbox is sent as one unbounded request",
+     "description": "Every edit stores a full body copy, the outbox has no bound, and the entire outbox is sent in one POST while the server has no timeout. Prolonged offline use can produce a request that cannot be transmitted or processed within 30 seconds or at all, while retries repeat the same batch and disk and memory consumption grow without limit.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 83,
+     "title": "The changes query is unindexed and unpaginated",
+     "description": "The query filters and sorts by user_id and modified_at with no index beyond the primary key, requiring a table scan and sort for each sync. Returning every matching row without pagination makes response size unbounded; at the stated 50k-user scale, especially with permanently retained tombstones, the 30-second sync goal is not credible.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 156,
+     "title": "Account deletion leaves note data without a deletion lifecycle",
+     "description": "Account deletion removes only the user row and explicitly leaves all notes behind, while cleanup is merely something a nightly job could do. Note content therefore has no owner or guaranteed retention period after account deletion, so erasure cannot be honored and orphaned rows accumulate indefinitely.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 153,
+     "title": "Deletion tombstones accumulate forever without a safe collection point",
+     "description": "Deleted rows remain forever on every device and the server even after deletion has converged. Storage and synchronization payloads consequently grow for the lifetime of an account, and a fresh device can be required to download the entire historical tombstone set.",
+     "lens": "design-data",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 65,
+     "title": "Protocol evolution is assumed safe without versioning or unknown-field semantics",
+     "description": "Adding a field is declared backwards compatible without defining version negotiation or how old implementations handle unknown fields. An old client or server can ignore new required data, acknowledge the edit, and advance state even though that data was never stored or applied.",
+     "lens": "design-data",
+     "severity": "medium"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 128,
+     "title": "Rolling deploys are incompatible with the stated migration assumption",
+     "description": "Rolling deploys allow old and new instances to coexist; quick deploys do not prevent that, and in-flight requests are not drained. Running a migration before the new version starts can therefore leave old writers operating against a changed schema during cutover, causing failed or incorrectly written sync data.",
+     "lens": "design-data",
+     "severity": "high"
+    },
+    {
+     "file": "DESIGN.md",
+     "line": 133,
+     "title": "Nightly backups cannot satisfy the acknowledged-edit durability goal",
+     "description": "Restoring the latest nightly dump discards up to a day of acknowledged writes, and the restore procedure has not been rehearsed. A database loss can therefore violate the central promise that no acknowledged edit is ever lost, with no verified recovery path.",
+     "lens": "design-data",
+     "severity": "high"
+    }
+   ],
+   "steps": [
+    {
+     "usage": {
+      "input_tokens": 16129,
+      "output_tokens": 16931,
+      "cache_read_tokens": 13312
+     },
+     "duration_ms": 108628,
+     "failed": false,
+     "output_bytes": 11913
+    },
+    {
+     "usage": {
+      "input_tokens": 16042,
+      "output_tokens": 20387,
+      "cache_read_tokens": 13312
+     },
+     "duration_ms": 145971,
+     "failed": false,
+     "output_bytes": 12310
+    }
+   ],
+   "review_errors": []
+  }
+ ]
+}

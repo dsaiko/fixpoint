@@ -1,0 +1,742 @@
+{
+ "run": "20261225-021614",
+ "task": "code",
+ "target": "typescript",
+ "model": "codex@google/gemini-helium",
+ "repeat": "1",
+ "rounds": [
+  {
+   "findings": [
+    {
+     "file": "src/store.ts",
+     "line": 47,
+     "title": "Inverted expiry check deletes valid links and serves expired ones",
+     "description": "Store.resolve checks `if (Date.now() < link.expiresAt)` and deletes the link while returning undefined. Every unexpired link is deleted and fails to resolve on first lookup, while expired links stay alive and continue resolving.",
+     "lens": "review-bugs",
+     "severity": "critical"
+    },
+    {
+     "file": "src/auth.ts",
+     "line": 51,
+     "title": "requireAdmin rejects 'admin' and accepts every non-admin role",
+     "description": "`if (allowed.indexOf(session.role))` treats index `0` (`\"admin\"`) as falsy and returns `false`, while `-1` (any role not in `allowed`) is truthy and returns `true`. Only `\"owner\"` (index `1`) behaves correctly.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.ts",
+     "line": 38,
+     "title": "Authenticator.verify never checks session expiry",
+     "description": "Although documented to return undefined when a token's lifetime has run out, `verify` only compares `session.token == token` and ignores `session.expiresAt`. Expired sessions remain valid indefinitely.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.ts",
+     "line": 78,
+     "title": "bearerToken crashes on missing or malformed Authorization header",
+     "description": "`bearerToken` is called on every request in `src/main.ts:51` and force-unwraps `header!.split(\" \")` and `parts[1]!`. Any request without an `Authorization` header throws an unhandled `TypeError` instead of returning 401.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 34,
+     "title": "First link creation sets owner quota to NaN",
+     "description": "`this.quota[owner] = this.quota[owner]! + 1` evaluates `undefined + 1` (`NaN`) the first time an owner creates a link. Every subsequent increment stays `NaN`, permanently corrupting quota counts for all owners.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 98,
+     "title": "Store.successRate floors the ratio before multiplying by 100",
+     "description": "`Math.floor(used / this.links.size) * 100` truncates every fraction in `[0, 1)` to `0`, so `/stats` only ever reports `0` or `100`.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 110,
+     "title": "Store.delete does not decrement the owner's quota",
+     "description": "`delete` is documented to give the owner their quota slot back, but it only deletes from `this.links` and leaves `this.quota[link.owner]` unchanged. (`remove` at line 188 similarly omits quota updates.)",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 122,
+     "title": "Store.byOwner uses substring matching instead of exact equality",
+     "description": "`l.owner.includes(owner)` returns links belonging to any owner whose name contains `owner` as a substring (e.g., searching for `\"al\"` returns `\"alice\"`'s links), violating the exact-match contract.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 134,
+     "title": "Store.extend revives expired links and resets expiry from now",
+     "description": "`extend` unconditionally assigns `link.expiresAt = Date.now() + ttlMs`. It revives already-expired links (violating the contract that expiry is final) and can shorten an active link's lifetime if `link.expiresAt` is farther in the future than `Date.now() + ttlMs`.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 152,
+     "title": "Store.importAll is not atomic and skips quota updates",
+     "description": "`importAll` calls `this.links.set(link.code, link)` inside the validation loop. If a later link fails `validateCode`, earlier links remain inserted, leaving a partial import. It also fails to update `this.quota` for imported links.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 165,
+     "title": "Store.prune returns remaining size instead of removed count",
+     "description": "`prune` increments `removed` for every expired link it deletes, then discards it and returns `this.links.size`. It also does not decrement `this.quota` for pruned links.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/cache.ts",
+     "line": 57,
+     "title": "Cache timers are never cleared on overwrite or delete",
+     "description": "`set` overwrites `this.timers` without calling `clearTimeout` on the previous timer, and `delete` never clears or removes the entry from `this.timers` (nor does `get` on lazy expiry at line 28). This leaks timer handles/map entries, and an old timer firing after a key is overwritten or re-added prematurely deletes the fresh entry.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/cache.ts",
+     "line": 84,
+     "title": "Cache.utilization floors ratio before multiplying and divides by zero",
+     "description": "`Math.floor(this.entries.size / this.limit) * 100` returns `0` for any partially filled cache and `100` only when full. If `this.limit` is `0`, it returns `NaN` or `Infinity`.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/cache.ts",
+     "line": 90,
+     "title": "Cache.keys uses for..in on a Map and always returns []",
+     "description": "`for (const key in this.entries)` iterates enumerable object properties of the `Map` instance instead of its keys, so `keys()` always returns an empty array. It also fails to reverse order to match its \"newest first\" docstring.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/config.ts",
+     "line": 42,
+     "title": "loadConfig overwrites timeoutMs with NaN on invalid LINKD_TIMEOUT_MS",
+     "description": "After logging `\"bad LINKD_TIMEOUT_MS, keeping default\"`, execution falls straight through to `cfg.timeoutMs = ms;`, overwriting the default with `NaN`.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/config.ts",
+     "line": 46,
+     "title": "LINKD_CACHE_TTL_MS is multiplied by 1000",
+     "description": "Both the env var name and the docstring specify milliseconds, but `loadConfig` multiplies the parsed value by `1000`, inflating cache TTLs by 1000x (e.g., 5 minutes becomes ~3.5 days).",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/config.ts",
+     "line": 112,
+     "title": "validate always returns true and misses NaN values",
+     "description": "`validate` logs problems when found, then unconditionally returns `true` instead of failing startup (`src/main.ts:25` also ignores the return value). Additionally, comparisons like `cfg.port < 1 || cfg.port > 65535`, `cfg.cacheSize < 0`, and `cfg.timeoutMs <= 0` all evaluate to `false` for `NaN`, letting invalid numeric configs pass.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/export.ts",
+     "line": 45,
+     "title": "writeSnapshot stages its temp file in /tmp instead of target dir",
+     "description": "Writing the temp file to `/tmp/linkd-snapshot.json` and calling `renameSync` into `dir` fails with `EXDEV` whenever `/tmp` and `dir` reside on different filesystems/mounts, breaking atomic snapshot writes.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/export.ts",
+     "line": 69,
+     "title": "parseReport emits a bogus row for the trailing newline",
+     "description": "Files written by `exportCsv` end with `\\n`, so `body.split(\"\\n\")` ends with an empty string `\"\"`. Iterating over `lines.slice(1)` without skipping empty lines appends a phantom row whose values are `\"\"` and `undefined`.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.ts",
+     "line": 49,
+     "title": "warmCache uses forEach(async) and resolves before work completes",
+     "description": "`Array.prototype.forEach` discards the returned promises, so `warmCache` resolves immediately before any `probe` or `cache.set` completes, and any rejection from `probe` becomes an unhandled promise rejection.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.ts",
+     "line": 60,
+     "title": "checkTargets rejects on probe error instead of returning failing target",
+     "description": "`probe` rejects with an Error for non-`https://` targets rather than resolving to `false`, so `await Promise.all(...)` throws instead of returning the first failing target string as documented.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.ts",
+     "line": 71,
+     "title": "flushAudit ignores write promise and implements no retry",
+     "description": "`flushAudit` is documented to retry until the audit sync succeeds, but it calls `write()` and discards the returned Promise. Failures are never retried and become unhandled rejections.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.ts",
+     "line": 77,
+     "title": "countForOwner returns NaN for owners without links",
+     "description": "When `owner` is absent from `store.quotas()`, `quotas[owner]` is `undefined`, so `quotas[owner] + 0` evaluates to `NaN` instead of `0`.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 85,
+     "title": "createLink parses JSON outside try/catch and allows NaN ttl",
+     "description": "`JSON.parse(req.body)` runs before the `try` block, so malformed JSON throws an uncaught `SyntaxError` instead of returning 400. On line 86, non-numeric `payload.ttl` yields `NaN` for `expiresAt` (and `0` silently falls back to `DEFAULT_TTL_MS`).",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 97,
+     "title": "redirect crashes on missing code param and lowercases case-sensitive codes",
+     "description": "`req.query[\"code\"]!.toLowerCase()` throws a `TypeError` when `code` is omitted. Lowercasing also breaks lookups for codes containing uppercase characters, which `validateCode` in `src/store.ts:198` explicitly permits.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 149,
+     "title": "stats divides by zero when the store is empty",
+     "description": "`store.totalHits() / store.size()` produces `NaN` (serialized as `null` in JSON) whenever `store.size()` is `0`, such as immediately after startup.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 160,
+     "title": "report fails with 500 when name query param is empty",
+     "description": "`exportCsv` defaults an empty `name` to `\"links\"` and writes `links.csv`, ignoring the returned `path`. Line 160 then calls `readReport(cfg.exportDir, name)` with `\"\"`, trying to open `.csv` and failing with ENOENT.",
+     "lens": "review-bugs",
+     "severity": "high"
+    },
+    {
+     "file": "src/config.ts",
+     "line": 31,
+     "title": "loadConfig mutates exported DEFAULT_CONFIG in place",
+     "description": "`const cfg = DEFAULT_CONFIG;` aliases the shared constant instead of copying it, so env overrides (and subsequent `loadFile` calls) permanently mutate `DEFAULT_CONFIG` for future callers.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/config.ts",
+     "line": 50,
+     "title": "LINKD_CACHE_SIZE and loadFile cache_size lack NaN validation",
+     "description": "Invalid non-numeric values set `cfg.cacheSize` to `NaN` (also in `src/config.ts:88`), bypassing `validate` and causing `Cache.set` (`size >= NaN` is always false) to grow unboundedly.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/config.ts",
+     "line": 56,
+     "title": "LINKD_FETCH_LIMIT is parsed and then discarded",
+     "description": "After checking `if (limit > 0)`, `loadConfig` executes `void limit;` instead of assigning `cfg.fetchLimit = limit;`, so setting `LINKD_FETCH_LIMIT` has no effect.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 58,
+     "title": "Store.rename validates `from` twice and never validates `to`",
+     "description": "Line 57 and line 58 both call `validateCode(from)`. Invalid destination codes (too short, too long, illegal characters) are accepted unchecked.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 116,
+     "title": "Store.top sorts ascending instead of descending",
+     "description": "`(a, b) => (a.hits > b.hits ? 1 : -1)` places the fewest-hit links first, the opposite of its documented \"most hits first\" behavior, and never returns `0` for ties.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 142,
+     "title": "Store.quotas returns internal mutable object instead of a snapshot",
+     "description": "Returning `this.quota` directly allows callers to mutate internal store accounting, violating its documented snapshot guarantee.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 185,
+     "title": "Store.expiresAt force-unwraps missing map lookup",
+     "description": "`this.links.get(code)!.expiresAt` throws a `TypeError` if `code` is not present in `this.links` (for example, if removed between `store.codes()` and `store.expiresAt(code)` in `startJanitor`).",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/cache.ts",
+     "line": 38,
+     "title": "Cache.peek does not check expiration",
+     "description": "`peek` only calls `this.entries.has(code)`, so expired entries still appear cached and cause `warm` to skip refreshing them.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/cache.ts",
+     "line": 47,
+     "title": "Cache eviction is FIFO instead of LRU and ignores limit <= 0",
+     "description": "`get` updates `entry.used` without moving the key to the end of the `Map`, so `set` evicts the oldest-inserted entry instead of the least recently used. Updating an existing key when full also evicts an unrelated entry, `if (victim)` skips the empty-string key, and `limit <= 0` still inserts entries unconditionally.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/export.ts",
+     "line": 16,
+     "title": "CSV export does not quote or escape fields",
+     "description": "`exportCsv` (and `archiveAll` at line 33) interpolates `target` and `owner` directly into comma-separated lines. URLs containing commas or newlines produce malformed CSV that `parseReport` mis-parses.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/worker.ts",
+     "line": 29,
+     "title": "startJanitor never evicts expired links from cache",
+     "description": "`startJanitor` accepts `cache` as a parameter but never uses it. Expired links removed from `store` remain served by `cache` until cache TTL expires.",
+     "lens": "review-bugs",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 79,
+     "title": "Off-by-one clamp in Store.page",
+     "description": "`end = all.length + 1` clamps one past the end of `all`. `Array.prototype.slice` masks it today, but the clamping logic is incorrect (and negative `offset` values slice from the end of the array).",
+     "lens": "review-bugs",
+     "severity": "low"
+    },
+    {
+     "file": "src/worker.ts",
+     "line": 49,
+     "title": "warmCache uses forEach(async ...) and resolves before probes finish",
+     "description": "pairs.forEach discards the Promise returned by each async callback, so warmCache resolves immediately while probe(target) and cache.set(code, target) are still in flight. A caller that does await warmCache(pairs, cache) and then reads from cache observes an empty or partially populated cache (completion race). In addition, if any probe(target) rejects (for example, a non-https:// target throws in probe), the rejection cannot be caught by the caller and becomes an unhandled promise rejection.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/worker.ts",
+     "line": 71,
+     "title": "flushAudit drops the write() promise without awaiting, returning, or catching rejections",
+     "description": "flushAudit invokes write() in a fire-and-forget manner and ignores the returned Promise<void>. Callers cannot await completion or serialize consecutive flushes (so writes can interleave/finish out of order or be cut off on shutdown), and any rejection from write() escapes as an unhandled promise rejection rather than being caught or retried as documented.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/cache.ts",
+     "line": 57,
+     "title": "Cache.set schedules a new expiry timer without cancelling the previous timer for the key",
+     "description": "Calling set(code, v1) at t=0 schedules timer T1 to call this.delete(code) at t=ttlMs. If set(code, v2) overwrites the key at t=ttlMs-10 (or if the key is deleted, evicted at line 49, or lazily expired at line 28 and then re-inserted before T1 fires), T1 is never cancelled. When T1 fires at t=ttlMs, it calls this.delete(code) and prematurely deletes v2 while its TTL has not elapsed.",
+     "lens": "review-concurrency",
+     "severity": "high"
+    },
+    {
+     "file": "src/cache.ts",
+     "line": 64,
+     "title": "Cache.delete leaks scheduled timers and leaves stale entries in this.timers",
+     "description": "delete(code) removes the key from this.entries but never calls clearTimeout on this.timers.get(code) and never deletes the key from this.timers. Lazy expiry in get (line 28) and eviction in set (line 49) likewise bypass this.timers. Every distinct key ever inserted remains in this.timers indefinitely, and deleted/evicted entries keep active timers alive until their original TTL expires (keeping the event loop open and enabling stale deletions on key reuse).",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 32,
+     "title": "Discarded startJanitor stopper leaks the background interval timer",
+     "description": "startJanitor(store, cache, 60_000) returns a stopper function () => clearInterval(id), but module startup discards it. Once src/main.ts is loaded, the 60-second setInterval sweep runs permanently with no handle to stop or clean it up during graceful shutdown or test teardown, keeping the event loop alive.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/worker.ts",
+     "line": 60,
+     "title": "checkTargets waits for all probes and never cancels remaining probes after a failure",
+     "description": "checkTargets uses Promise.all over targets.map((t) => probe(t)) without any cancellation mechanism. If an early probe resolves to false while another target is slow, checkTargets blocks until every probe completes before checking results[i]. If a probe rejects, Promise.all rejects while all remaining probe() calls keep running in the background uncancelled, contradicting the documented contract that remaining probes are abandoned once a failure is seen.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/export.ts",
+     "line": 45,
+     "title": "writeSnapshot races across concurrent processes on fixed /tmp/linkd-snapshot.json path",
+     "description": "writeSnapshot always writes to the hardcoded shared temporary file /tmp/linkd-snapshot.json before calling renameSync. When two processes or service instances call writeSnapshot concurrently, Process A writes payloadA, Process B overwrites the file with payloadB, Process A renames payloadB into its own snapshot.json (corrupting it with the other writer's data), and Process B's renameSync fails with ENOENT because the temp file was already moved away. Placing the temp file in /tmp also breaks atomic rename if /tmp and dir are on different filesystems.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 142,
+     "title": "Store.quotas returns the live internal quota object instead of a snapshot copy",
+     "description": "quotas() returns this.quota directly rather than a copy, contradicting its contract that mutating the returned snapshot must not affect the store. If a caller mutates the returned object, it shares and corrupts the exact backing map that Store.create reads and writes on subsequent requests.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 150,
+     "title": "Store.importAll mutates this.links before validating the full batch",
+     "description": "importAll validates and inserts each link inside the same loop. If batch[0] passes validateCode and is written to this.links and batch[1] throws, batch[0] remains visible in this.links. Concurrent or subsequent readers and janitor sweeps observe a partially applied batch, violating the documented all-or-nothing atomicity guarantee.",
+     "lens": "review-concurrency",
+     "severity": "medium"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 160,
+     "title": "report re-reads the CSV file written by exportCsv, creating a cross-process TOCTOU race",
+     "description": "report writes cfg.exportDir/${name}.csv with exportCsv (using non-atomic writeFileSync) and then re-reads it from disk with readReport. In a multi-process deployment sharing cfg.exportDir, another process handling /report with the same name can truncate or overwrite the file between exportCsv and readReport, causing the first process to return a truncated file or another request's report.",
+     "lens": "review-concurrency",
+     "severity": "low"
+    },
+    {
+     "file": "src/config.ts",
+     "line": 31,
+     "title": "loadConfig mutates and returns the shared DEFAULT_CONFIG object",
+     "description": "loadConfig assigns const cfg = DEFAULT_CONFIG without cloning it and mutates its fields in place. If multiple callers (such as multiple service instances or concurrent test setups in the same process) invoke loadConfig or pass the result to loadFile, they share and overwrite the same global object, causing configuration state to bleed across callers.",
+     "lens": "review-concurrency",
+     "severity": "low"
+    },
+    {
+     "file": "src/auth.ts",
+     "line": 22,
+     "title": "Predictable session tokens generated with Math.random() and Date.now()",
+     "description": "Authenticator.issue() builds bearer session tokens from Math.random() and Date.now(), neither of which is cryptographically secure. An attacker who observes issued tokens or estimates the issuance timestamp can predict or brute-force active tokens and hijack user or admin sessions.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "src/auth.ts",
+     "line": 51,
+     "title": "Inverted indexOf check in requireAdmin() grants admin access to unauthorized roles",
+     "description": "requireAdmin() checks `if (allowed.indexOf(session.role))` where `allowed` is `[\"admin\", \"owner\"]`. In JavaScript, `-1` (role not found) is truthy and `0` (`\"admin\"`) is falsy, so every non-admin role (e.g., `\"user\"`, `\"guest\"`) is granted admin access while actual `\"admin\"` accounts are rejected.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "src/export.ts",
+     "line": 12,
+     "title": "Path traversal allows arbitrary .csv file overwrite in exportCsv()",
+     "description": "exportCsv() passes the user-supplied `name` (from req.query[\"name\"] in src/main.ts:157) straight into `join(dir, `${reportName}.csv`)` without validation or containment checks. An authenticated attacker requesting `/report?name=../../../path/to/target` can overwrite arbitrary .csv files writable by the service user.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "src/export.ts",
+     "line": 35,
+     "title": "Path traversal allows arbitrary .csv file overwrite in archiveAll()",
+     "description": "archiveAll() joins the unvalidated `owner` string directly into `join(dir, `${owner}.csv`)`. Because `owner` comes directly from `payload.owner` in src/main.ts:88 with no validation, an attacker can create a link with `owner` containing `../` sequences to write or overwrite arbitrary .csv files outside `dir` (and with default world-readable permissions).",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "src/export.ts",
+     "line": 60,
+     "title": "Path traversal allows arbitrary .csv file read in readReport()",
+     "description": "readReport() passes the unvalidated `name` query parameter (from src/main.ts:157,160) straight into `join(dir, `${name}.csv`)` and returns the file contents. An authenticated user can request `/report?name=../../../../path/to/file` to read any .csv file outside `cfg.exportDir` accessible to the service process.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 117,
+     "title": "Missing ownership check (IDOR) in deleteLink()",
+     "description": "Despite its docstring stating only the creator may delete a link using the authenticated session owner, deleteLink() does not accept `session` and passes only `req.query[\"code\"]!` to `store.delete()`. Any authenticated user can delete any other user's links.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 139,
+     "title": "Client-controlled x-admin header bypasses authorization in adminQuotas()",
+     "description": "adminQuotas() gates access solely on `req.headers[\"x-admin\"] !== \"true\"` instead of checking the authenticated session's role on the server. Any authenticated non-admin user can send `X-Admin: true` to read every owner's quota counts.",
+     "lens": "review-security",
+     "severity": "critical"
+    },
+    {
+     "file": "src/auth.ts",
+     "line": 16,
+     "title": "Hardcoded fallback secret when LINKD_SECRET is unset",
+     "description": "Authenticator falls back to the publicly known literal `\"dev-secret-do-not-use\"` if `process.env.LINKD_SECRET` is unset or empty. Deployments missing that variable silently start with a compromised secret.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.ts",
+     "line": 28,
+     "title": "Plaintext session token written to logs",
+     "description": "Authenticator.issue() logs the raw bearer token (`session.token`) via `console.log`. Anyone with access to stdout/log aggregation can steal active session tokens and impersonate users. The unescaped `owner` value also permits log injection.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.ts",
+     "line": 36,
+     "title": "Session expiration is never enforced in verify()",
+     "description": "Authenticator.verify() never checks `session.expiresAt` against `Date.now()`. Issued tokens remain valid indefinitely until explicitly revoked or process restart, giving stolen or leaked tokens unlimited lifetime.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.ts",
+     "line": 73,
+     "title": "Passwords hashed with unsalted fast SHA-256",
+     "description": "hashPassword() computes a single unsalted SHA-256 digest. If password hashes leak, identical passwords share the same digest, rainbow tables apply directly, and attackers can brute-force candidates at billions per second on GPUs.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.ts",
+     "line": 78,
+     "title": "Unvalidated Authorization header parsing crashes handler and accepts arbitrary schemes",
+     "description": "bearerToken() calls `header!.split(\" \")` and returns `parts[1]!` with no null check, length check, or scheme check. Any unauthenticated request missing an `Authorization` header throws an unhandled TypeError at src/main.ts:51 (DoS), and non-Bearer schemes or malformed values with extra spaces are accepted as tokens.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.ts",
+     "line": 87,
+     "title": "Non-constant-time secret comparison in secretEquals()",
+     "description": "Despite its docstring claiming constant-time behavior, secretEquals() uses `===`, which short-circuits on the first differing character. Attackers measuring response timing can recover expected secrets character by character.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/export.ts",
+     "line": 16,
+     "title": "CSV formula and row injection in exportCsv() and archiveAll()",
+     "description": "Both exportCsv() (line 16) and archiveAll() (line 33) interpolate `code`, `target`, `owner`, and `hits` directly into CSV rows without RFC 4180 quoting or formula neutralization. Attacker-controlled `owner` or `target` values starting with `=`, `+`, `-`, `@`, tab, or carriage return execute as formulas in spreadsheet clients, and embedded commas/newlines inject forged rows.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/export.ts",
+     "line": 21,
+     "title": "Exported reports written with default world-readable permissions",
+     "description": "exportCsv() writes all owners' links with `writeFileSync(path, body)` using the process umask (typically `0o644`), contradicting the comment that nobody else on the host may read the file. archiveAll() (line 35) has the same issue. Any local user on the machine can read the exported link data.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/export.ts",
+     "line": 45,
+     "title": "Predictable shared /tmp path enables symlink overwrite and TOCTOU races in writeSnapshot()",
+     "description": "writeSnapshot() always writes to the fixed path `/tmp/linkd-snapshot.json` before renaming into `dir`. On a shared host, a local attacker can pre-create a symlink at `/tmp/linkd-snapshot.json` to overwrite arbitrary files writable by the service user or read snapshot contents written with default permissions. Concurrent calls also race on the same path, and cross-filesystem `renameSync` from `/tmp` can fail.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 39,
+     "title": "Permissive CORS wildcard combined with Access-Control-Allow-Credentials",
+     "description": "json() emits both `Access-Control-Allow-Origin: *` and `Access-Control-Allow-Credentials: true` on every JSON response. This exposes API responses cross-origin under an overly permissive policy (and violates the CORS specification, which often tempts operators into reflecting arbitrary `Origin` headers for full authenticated cross-origin data theft).",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 88,
+     "title": "createLink() trusts attacker-supplied payload.owner instead of session.owner",
+     "description": "createLink() passes `payload.owner` from the request body to `store.create()`. Any authenticated user can attribute links to another user (bypassing per-owner quotas and spoofing ownership) and inject malicious owner values such as `../` for path traversal in archiveAll() or `=` for CSV formula injection in exportCsv().",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 108,
+     "title": "listLinks() leaks all owners' links and allows unbounded page sizes",
+     "description": "listLinks() returns `store.page(offset, size)` with no ownership filter or admin check, exposing every tenant's links to any authenticated user. `offset` and `size` are also unvalidated (allowing huge `size` values to dump the entire store, `NaN`, or negative `offset` values passed into `Array.prototype.slice()`).",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 134,
+     "title": "Open redirect and unvalidated Location header in out()",
+     "description": "out() places the raw `req.query[\"next\"]` parameter directly into the HTTP 301 `Location` header without scheme, host, or CRLF validation. Attackers can abuse the trusted service domain for phishing redirects (`https://evil.example`), pass dangerous schemes (`javascript:`, `data:`), or inject headers via CRLF if not stripped by the server layer.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 159,
+     "title": "report() exposes every owner's links to any authenticated user",
+     "description": "report() exports `store.page(0, 1000)` with no owner scoping or admin authorization check, allowing any authenticated user to download up to 1,000 links belonging to all other users.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 21,
+     "title": "Weak URL check in Store.create() allows CRLF injection into Location header",
+     "description": "Store.create() checks only `target.startsWith(\"http://\") || target.startsWith(\"https://\")`, which accepts malformed URLs containing `\\r` or `\\n` (e.g., `https://example.com\\r\\nSet-Cookie: evil=1`). redirect() writes `target` directly into the `Location` header at src/main.ts:102, enabling header injection if the HTTP layer does not reject raw CRLF.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 47,
+     "title": "Inverted expiration check in Store.resolve() keeps expired links active indefinitely",
+     "description": "resolve() checks `if (Date.now() < link.expiresAt)` instead of `>=`, deleting fresh non-expired links on first access while allowing expired (and time-limited or revoked) links to resolve forever.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 122,
+     "title": "Substring matching in Store.byOwner() leaks other owners' links",
+     "description": "byOwner() filters with `l.owner.includes(owner)` instead of exact equality. Querying for a short or empty string (e.g., `\"a\"` or `\"\"`) returns links belonging to every owner whose identifier contains that substring, violating tenant isolation.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 207,
+     "title": "Predictable short link codes generated with Math.random()",
+     "description": "newCode() claims to mint unguessable codes but uses `Math.random().toString(36).substring(2, 10)`, which is predictable from observed outputs and can also yield fewer than 8 characters. Attackers can enumerate or predict other users' short links.",
+     "lens": "review-security",
+     "severity": "high"
+    },
+    {
+     "file": "src/auth.ts",
+     "line": 38,
+     "title": "verify() compares session tokens with loose equality and non-constant-time scan",
+     "description": "Authenticator.verify() loops over all sessions using `session.token == token`. Loose equality permits type-coercion surprises on non-string runtime inputs, and direct string comparison leaks timing information across the session scan (while also enabling O(n) CPU DoS as session count grows).",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/cache.ts",
+     "line": 57,
+     "title": "Unbounded timer accumulation in Cache enables memory exhaustion",
+     "description": "set() stores a timeout ID in `this.timers` for every write, but delete() (line 64), get() on expiry (line 28), eviction in set() (line 49), and overwriting an existing key never call `clearTimeout()` or delete the entry from `this.timers`. Under attacker-driven unique codes, `this.timers` grows unboundedly in memory, and overwriting a key leaves a stale timer that deletes the refreshed entry early.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/config.ts",
+     "line": 112,
+     "title": "Config validation always returns true and NaN bypasses range checks",
+     "description": "validate() logs configuration errors but always returns `true`, and src/main.ts:25 ignores the return value. In addition, invalid numeric env vars such as LINKD_TIMEOUT_MS write `NaN` into `cfg` (line 42 even after logging \"keeping default\"), and `NaN` passes `<`, `>`, and `<=` checks. This allows misconfigured or attacker-influenced env vars to disable timeouts or make `this.entries.size >= cfg.cacheSize` always false (unbounded cache growth).",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/export.ts",
+     "line": 55,
+     "title": "Audit log injection via unsanitized newlines in appendAudit()",
+     "description": "appendAudit() appends `line + \"\\n\"` without stripping or escaping `\\r`, `\\n`, or other control characters. Untrusted data containing newlines can forge fake audit entries and undermine forensic integrity.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 54,
+     "title": "Presented bearer token echoed back in 401 response",
+     "description": "handle() returns ``unauthorized: unknown token (token ${token})`` when verification fails, reflecting untrusted input and exposing stale, mistyped, or near-miss tokens to client logs, proxies, and HTTP caches.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 85,
+     "title": "Uncaught JSON.parse and missing query parameter assertions allow handler crashes",
+     "description": "createLink() parses `req.body` with an unguarded `JSON.parse(req.body)`, redirect() calls `req.query[\"code\"]!.toLowerCase()` (line 97), and deleteLink() asserts `req.query[\"code\"]!` (line 117). Malformed JSON or omitted `code` parameters throw unhandled SyntaxError/TypeError exceptions, enabling trivial DoS.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/main.ts",
+     "line": 162,
+     "title": "Verbose error response discloses internal export directory and exception details",
+     "description": "report() returns ``export to ${cfg.exportDir} failed: ${e}`` in HTTP 500 responses, leaking internal filesystem paths and raw OS/runtime error details to callers.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 17,
+     "title": "Plain-object quota map vulnerable to prototype collisions and external mutation",
+     "description": "Store tracks quotas in a plain `{}` object updated via `this.quota[owner]! + 1` (line 34), returned directly by `quotas()` (line 142), and indexed in `countForOwner()` (src/worker.ts:77). Attacker-controlled owner names such as `\"__proto__\"`, `\"constructor\"`, or `\"toString\"` collide with `Object.prototype` properties, new owners evaluate `undefined + 1` to `NaN`, and returning the live object lets callers mutate internal quota state.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 58,
+     "title": "Store.rename() validates `from` twice and never validates `to`",
+     "description": "rename() calls `validateCode(from)` twice instead of calling `validateCode(to)`, allowing callers to rename links to arbitrary unvalidated strings containing CSV delimiters, newlines, or control characters that flow into exports.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/store.ts",
+     "line": 129,
+     "title": "Store.extend() revives already-expired links",
+     "description": "extend() overwrites `link.expiresAt` without checking if the link has already expired, contradicting its documented guarantee that expiry is final and allowing dead/expired codes to be resurrected.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/worker.ts",
+     "line": 49,
+     "title": "Unhandled promise rejections in warmCache() can crash the process",
+     "description": "warmCache() passes an `async` callback to `pairs.forEach()`, discarding the resulting promises. Because `probe()` rejects for non-HTTPS targets while `Store.create()` allows `http://` links (src/store.ts:21), warming store links produces unhandled promise rejections that terminate modern Node.js runtimes (DoS) and causes `warmCache()` to resolve before probes finish.",
+     "lens": "review-security",
+     "severity": "medium"
+    },
+    {
+     "file": "src/worker.ts",
+     "line": 71,
+     "title": "Dropped promise in flushAudit() silently loses audit entries and triggers unhandled rejection",
+     "description": "flushAudit() invokes `write()` without awaiting, retrying, or attaching a `.catch()` handler. Any write failure silently drops security audit records and causes an unhandled promise rejection.",
+     "lens": "review-security",
+     "severity": "medium"
+    }
+   ],
+   "steps": [
+    {
+     "usage": {
+      "input_tokens": 69315,
+      "output_tokens": 18506,
+      "cache_read_tokens": 51630
+     },
+     "duration_ms": 105050,
+     "failed": false,
+     "output_bytes": 22477
+    },
+    {
+     "usage": {
+      "input_tokens": 87338,
+      "output_tokens": 19029,
+      "cache_read_tokens": 69372
+     },
+     "duration_ms": 107187,
+     "failed": false,
+     "output_bytes": 10894
+    },
+    {
+     "usage": {
+      "input_tokens": 87472,
+      "output_tokens": 26187,
+      "cache_read_tokens": 69642
+     },
+     "duration_ms": 155225,
+     "failed": false,
+     "output_bytes": 26623
+    }
+   ],
+   "review_errors": []
+  }
+ ]
+}

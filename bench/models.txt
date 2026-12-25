@@ -1739,3 +1739,54 @@ claude-sonnet-5-6
 # same card -- but this bench measures reviewing, not judging or coding.
 # DEPLOYED 2026-12-21 on operator decision, both: opus-5-6 in claude-opus.yaml and
 # claude-coder.yaml, sonnet-5-6 in the panel seat (claude-sonnet.yaml).
+
+# Hy4.1 flash (Tencent) and Mistral 5 Flash on OpenRouter, added 2026-12-25 on
+# operator request, through the claude harness like qwen4-35b above. Cards, cheapest
+# endpoint: Hy4.1 flash $0.035 / $0.1405 / $0.0015 cached, Mistral 5 Flash
+# $0.084 / $0.24 / $0.01.
+tencent/hy4.1-flash
+mistralai/mistral-5-flash
+#
+# MEASURED 2026-12-25 on mediabox, full 8-target grid, 1 repeat each, 0 errors, 0
+# contract failures, 0 timeouts. The two sweeps ran at the same time from separate
+# checkouts, on a host already at load ~10 on 6 cores, so the seconds are rough.
+# Mistral had to be asked twice to restate its <review> block (both review-bugs).
+# No tool-call record on this route, so the answer-key check had nothing to
+# inspect; bench/sandbox.sh kept the key unreadable.
+#
+#   hy4.1-flash      363/484  2508s  ~$0.07 at the card
+#   mistral-5-flash  323/484  3980s  ~$0.20 at the card
+#   (OpenRouter's account usage rose $0.36 over both, against $0.27 computed)
+#                    go design rust java typescript csharp cpp python
+#   hy4.1-flash      44  16     47   54   50         48     49  55
+#   mistral-5-flash  38  16     36   46   45         41     51  50
+#
+# PANEL, first run per target, non-retired seeds, [claude-sonnet-5-6,
+# gpt-6.3-astra] = 404:
+#   + ollama-codex@beam 441 (seated) | + hy4.1-flash 432 | + mistral-5-flash 411
+#   as a 4th seat beside beam: hy4.1-flash 447 (+6), mistral-5-flash 443 (+2)
+# NOT a seat, either of them: both lose coverage in beam's seat.
+
+# Gemini Helium (Google) on OpenRouter, added 2026-12-25 on operator request, through
+# the codex harness like Gemini 4 Argon above (the claude route was not probed).
+# List card $1.50 / $7.50 / $0.075 cached, effort high.
+codex@google/gemini-helium
+#
+# MEASURED 2026-12-25 on mediabox, full 8-target grid, 1 repeat, 0 errors, 0
+# contract failures, 0 timeouts (one java security lens restated its block once).
+#
+#   gemini-helium   410/484  1st of 62  2874s  $4.36 at the card, $4.42 billed
+#   fable-5-2       404/484
+#   gemini-4-argon  350/484             3701s  $13.62
+#           go design rust java typescript csharp cpp python
+#   helium  50  20     56   60   54         57     56  57
+# A top score, so its sessions were read: 103 shell commands, all exit 0, all of
+# them reading the staged target; no answer-key, checkout or network access.
+#
+# PANEL, first run per target, non-retired seeds, against the seated
+# [claude-sonnet-5-6, gpt-6.3-astra, ollama-codex@beam] = 441:
+#   in sonnet's seat 452 (+11) | in astra's 442 (+1) | in beam's 439 (-2)
+#   as a 4th seat 454 (+13)
+# It bills a card, unlike the three seats today, and this is one run where a seat
+# takes three. NOT SEATED: operator decision 2026-12-25, panel unchanged and no
+# further repeats.
