@@ -15,10 +15,10 @@ mechanism:
 |---|---|---|
 | `0` | Converged, or the review **approved** | pass |
 | `4` | The review **requested changes** | fail |
-| `5` | The review was **inconclusive** — nothing blocking was found, but the panel did not reach quorum or the judge did not finish | your call; see below |
+| `5` | The review was **inconclusive** — nothing blocking was found, but the panel did not reach quorum, the judge did not finish, or nobody checked the change against its [task](../config/README.md#reviewing-against-a-task) | your call; see below |
 | `6` | The loop is done, but a finding [needs your decision](concepts.md#when-a-fix-is-more-than-the-task-asks-for) | fail — the defect is still there |
 | `3` | The coder rejected every issue, so nothing changed | fail — "nobody agreed there was a problem" is not "the code is clean" |
-| `2` | Hit `max_iterations` without converging, left an issue at or above [`loop.fix_at`](concepts.md#when-the-loop-is-done) unsettled, or a usage error | fail |
+| `2` | Hit `max_iterations` without converging, left an issue [unsettled](concepts.md#when-the-loop-is-done), or a usage error | fail |
 | `1` | Any other failure or interruption | fail |
 
 A verdict only ever makes the status worse, so an errored run keeps its own code:
@@ -101,7 +101,8 @@ the pull request's and nobody is watching the run.
 ## Deciding what to do with inconclusive
 
 Exit `5` means the panel found nothing blocking *and* could not speak with
-authority — a reviewer died, or quorum was not reached. It is deliberately not
+authority — quorum was not reached, the judge did not finish, or every reviewer that
+had the task to check died. It is deliberately not
 `0`, because silence from a panel that did not finish is not evidence.
 
 Which way it should fail is a policy question, so fixpoint does not answer it:

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -379,11 +380,11 @@ func checkTaskIsUsed(l *config.Loaded, templates map[string]*template.Template, 
 	cfg := l.Config
 	used := false
 	for _, l := range cfg.Roles.Review.Prompts {
-		text, err := prompt.Render(templates[l.Prompt], prompt.ReviewData{Task: probe})
+		reads, err := lensReadsTask(templates[l.Prompt])
 		if err != nil {
 			return err
 		}
-		if !strings.Contains(text, probe) {
+		if !reads {
 			continue
 		}
 		used = true
@@ -415,6 +416,13 @@ func checkTaskIsUsed(l *config.Loaded, templates map[string]*template.Template, 
 		return errors.New("target.task is set but no lens in roles.review.prompts uses {{.Task}}, so nothing would check it -- add review-acceptance, or drop the key")
 	}
 	return nil
+}
+
+// lensReadsTask reports whether a review lens shows its reviewer the task.
+func lensReadsTask(tmpl *template.Template) (bool, error) {
+	const probe = "fixpoint-task-probe"
+	text, err := prompt.Render(tmpl, prompt.ReviewData{Task: probe})
+	return strings.Contains(text, probe), err
 }
 
 // coderIsShown reports whether a coder prompt shows the task in both sessions it is
@@ -1084,10 +1092,10 @@ func settleDecisions(sum *model.RunSummary) {
 	}
 }
 
-// holdConverged keeps a run with a floor from ending as converged over an issue at or
-// above that floor which nobody settled. Such a run stopped with work left, which is
-// what max-iterations says. It runs only after the closing phase, because a closing pass
-// can still settle the issue. Without a floor NeverSettled is empty and nothing changes.
+// holdConverged keeps a run from ending as converged over an issue nobody settled: one at
+// or above loop.fix_at, or any issue without a floor. Such a run stopped with work left,
+// which is what max-iterations says. It runs only after the closing phase, because a
+// closing pass can still settle the issue.
 func (o *Orchestrator) holdConverged(sum *model.RunSummary) {
 	open := sum.NeverSettled()
 	if sum.Termination != model.TermConverged || len(open) == 0 {
@@ -1097,8 +1105,12 @@ func (o *Orchestrator) holdConverged(sum *model.RunSummary) {
 	for _, it := range open {
 		ids = append(ids, it.ID)
 	}
-	o.logf("the last rounds were clean, but %d issue(s) at or above loop.fix_at (%s) were never settled: %s; the run ends as %s, not %s",
-		len(open), sum.FixAt, strings.Join(ids, ", "), model.TermMaxIterations, model.TermConverged)
+	floor := ""
+	if sum.FixAt != "" {
+		floor = fmt.Sprintf(" at or above loop.fix_at (%s)", sum.FixAt)
+	}
+	o.logf("the last rounds were clean, but %d issue(s)%s were never settled: %s; the run ends as %s, not %s",
+		len(open), floor, strings.Join(ids, ", "), model.TermMaxIterations, model.TermConverged)
 	sum.Termination = model.TermMaxIterations
 }
 
@@ -3405,14 +3417,13 @@ func (o *Orchestrator) checkCleanStreak(rec *model.RoundRecord, round int, sum *
 // the coder deliberately, and it reaches the coder only through a reviewer
 // re-reporting it in a later round -- if none does (a `once` lens that already had
 // its turn, a rotated panel, a reviewer that simply stopped mentioning it), the
-// round reads as clean and the run converges and exits 0 over work fixpoint itself
-// held back. An issue a dead coder left with no verdict at all is dropped the same
-// way.
+// round reads as clean and the loop stops over work fixpoint itself held back. An
+// issue a dead coder left with no verdict at all is dropped the same way.
 //
 // The loop is NOT extended for them: they are not in this round's issue list, so a
 // further round has nothing to hand over and would only re-ask the review that
-// just came back empty. Silence is what costs here, so the record is what this
-// restores -- the same job warnFinalPhaseCapped does for the closing phase. FIXED
+// just came back empty. This names them before the closing phase, which can still
+// settle them; holdConverged then decides how the run ends over what is left. FIXED
 // and REJECTED are decided and not counted, what the floor withheld or a person has to
 // decide is reported by reportLeftOpen; advisory findings never enter the
 // ledger at all.
@@ -3433,7 +3444,7 @@ func (o *Orchestrator) warnConvergedWithUnresolved() {
 	if len(parts) == 0 {
 		return
 	}
-	o.logf("WARNING: converged with %d issue(s) never resolved -- deferred by the per-round cap or left undecided, and not re-reported since, so no round handed them to the coder: %s",
+	o.logf("WARNING: the loop is done with %d issue(s) never resolved -- deferred by the per-round cap or left undecided, and not re-reported since, so no round handed them to the coder: %s",
 		len(parts), strings.Join(parts, "; "))
 }
 
@@ -5394,19 +5405,24 @@ func (o *Orchestrator) decideVerdict(ctx context.Context, rec *model.RoundRecord
 		}
 		failed[st.Agent]++
 	}
+	unchecked, err := o.taskUnchecked(rec)
+	if err != nil {
+		return err
+	}
 	d := review.Decide(review.Input{
-		Issues:       rec.Issues,
-		Quorum:       review.QuorumFrom(rec.Assignments, failed),
-		CI:           o.ci,
-		BlockAt:      o.cfg.Review.BlockAt,
-		FilterFailed: !judged,
+		Issues:        rec.Issues,
+		Quorum:        review.QuorumFrom(rec.Assignments, failed),
+		CI:            o.ci,
+		BlockAt:       o.cfg.Review.BlockAt,
+		FilterFailed:  !judged,
+		TaskUnchecked: unchecked,
 	})
 	sum.Verdict = d.Summary()
 	o.phasef("VERDICT  %s", model.VerdictLabel(string(d.Outcome)))
 	for _, r := range d.Reasons {
 		o.logf("%s", r)
 	}
-	err := o.writeReviewBody(ctx, rec, sum, d)
+	err = o.writeReviewBody(ctx, rec, sum, d)
 	// The closing banner names what happened to the review as well as what it
 	// concluded. This is the last bold line of the run, and until now it said
 	// APPROVE whether that approval had reached the pull request or was sitting in
@@ -5422,6 +5438,36 @@ func (o *Orchestrator) decideVerdict(ctx context.Context, rec *model.RoundRecord
 		o.endPhasef("VERDICT  %s", model.VerdictLabel(string(d.Outcome)))
 	}
 	return err
+}
+
+// taskUnchecked names the round's lenses that read target.task and that no reviewer
+// completed. Each has to be completed by somebody, because fixpoint cannot tell which
+// of several holds the criteria that matter. An advisory lens gates nothing here either.
+func (o *Orchestrator) taskUnchecked(rec *model.RoundRecord) ([]string, error) {
+	if o.cfg.Target.Task == "" {
+		return nil, nil
+	}
+	completed := map[string]bool{}
+	for _, st := range rec.Steps {
+		if st.Role == "review" && !st.Failed {
+			completed[st.Lens] = true
+		}
+	}
+	var out []string
+	for _, a := range rec.Assignments {
+		lens := config.LensName(a.Lens)
+		if a.Advisory || completed[lens] || slices.Contains(out, lens) {
+			continue
+		}
+		reads, err := lensReadsTask(o.templates[a.Lens])
+		if err != nil {
+			return nil, err
+		}
+		if reads {
+			out = append(out, lens)
+		}
+	}
+	return out, nil
 }
 
 // publishesVerdict is the ONE answer to "is a publication still due for this

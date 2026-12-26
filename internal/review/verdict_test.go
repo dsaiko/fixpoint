@@ -52,6 +52,16 @@ func TestDecide(t *testing.T) {
 			Inconclusive,
 		},
 		{
+			"an unchecked task is inconclusive, however full the quorum",
+			Input{Quorum: full(3), TaskUnchecked: []string{"review-acceptance"}},
+			Inconclusive,
+		},
+		{
+			"an unchecked task does not hide a high",
+			Input{Issues: []model.Issue{anIssue("i1", "high", "")}, Quorum: full(3), TaskUnchecked: []string{"review-acceptance"}},
+			ChangesRequested,
+		},
+		{
 			"an empty panel cannot approve",
 			Input{Quorum: Quorum{}},
 			Inconclusive,

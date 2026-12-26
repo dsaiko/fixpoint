@@ -284,6 +284,12 @@ A fix run ends after `clean_rounds_to_stop` rounds that found nothing. On a real
 project that can take long after the work itself is finished: each fix adds code, the
 next round reviews that code, and there is always one more medium issue in it.
 
+Clean rounds are not enough on their own. **An issue that nobody settled** — the coder
+neither fixed nor rejected it, because the per-round cap held it back, its fix did not
+land, or the coder failed before it answered — may never be reported again. The summary
+lists it under "Never settled", and a run that would have ended as `converged` ends as
+`max-iterations` (exit code `2`) instead, unless its closing round settles the issue.
+
 `loop.fix_at` sets the severity at which the work counts as done. It is off by
 default. With `fix_at: high`:
 
@@ -295,10 +301,8 @@ default. With `fix_at: high`:
   under "Not fixed", and counted in the table the run prints at the end. The list says
   what was open when it was last reported. Nobody checks it again, so a later fix may
   have resolved some of it.
-- **An issue at or above the floor that nobody settled is listed** under "Never
-  settled": the per-round cap held it back, or its fix did not land, and no later round
-  reported it. A run that would have ended as `converged` ends as `max-iterations` (exit
-  code `2`) instead, unless its closing round settles the issue.
+- **Only an issue at or above the floor counts as never settled.** One below it does not
+  keep the run from ending as `converged`.
 
 The floor looks at how severe an issue is now. A `high` that comes back as `medium`
 after a fix counts as `medium`. An issue the coder has not fixed yet keeps the worst
@@ -390,6 +394,7 @@ It was never free. In one five-round run a cap of 8 deferred 18 issues, and in t
 closing round — where no later round follows — it dropped 5 coverage gaps outright.
 Set it only as a **cost lever**, to bound what a single round spends, knowing the
 overflow waits for a later round (worst severity first, and every deferral promotes
-an issue one tier so the tail cannot be starved). Note that `commit_policy` is not
+an issue one tier so the tail cannot be starved). An issue that is still waiting when the
+loop ends keeps the run from [counting as converged](#when-the-loop-is-done). Note that `commit_policy` is not
 a way to get the old behavior back: `per_round` groups commits, it does not batch
 work.
