@@ -106,7 +106,8 @@ type Target struct {
 	Document string `yaml:"document"`
 	// Task names the file holding what the change was asked to do. Its text goes to
 	// the lenses that use {{.Task}} (review-acceptance), which check the change
-	// against it; it is never the material. Relative to Path, or absolute.
+	// against it, and to the refute and judge prompts, which must know what their
+	// findings were measured by; it is never the material. Relative to Path, or absolute.
 	//
 	// A key and not a flag, because a project keeps its task in one place and the
 	// config is what decides that a task is required at all. And not the pull

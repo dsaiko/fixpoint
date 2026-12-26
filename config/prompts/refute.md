@@ -1,5 +1,6 @@
 {{.Prelude}}
-## Your pass
+{{if .Task}}{{.Task}}
+{{end}}## Your pass
 
 The reviewers have finished. Their findings were merged into the set below, and
 your job now is not to review the code again — it is to say, for each finding,
@@ -32,7 +33,14 @@ These are **not** refutations, and a finding that draws one should be maintained
 - you cannot see how to trigger it, but nothing rules it out either — that is
   `unsure`
 - the fix looks expensive
-
+{{if .Task}}
+**The task quoted above decides what this change should do.** A comment, a test or
+a document in the repository does not override the task, even one that calls the
+behavior deliberate: it may have been written with the change and share its
+mistake. So none of them refutes a finding that says the change does not do what
+the task asks. What refutes it is that it misreads the task, or that the code does
+what the task asks.
+{{end}}
 **Maintaining is the safe answer, and `unsure` is an honest one.** A wrong
 refutation deletes a real defect from the review and nothing downstream will look
 for it again. A wrong maintain costs a human one paragraph of reading.
