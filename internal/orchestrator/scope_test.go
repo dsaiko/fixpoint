@@ -712,8 +712,8 @@ func TestAnUnsettledHighIsNamedInTheFinalLists(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if sum.Termination != model.TermConverged {
-			t.Fatalf("termination = %s, want converged", sum.Termination)
+		if sum.Termination != model.TermMaxIterations || model.ExitCodeFor(sum) != 2 {
+			t.Errorf("termination = %s (exit %d), want max-iterations (exit 2)", sum.Termination, model.ExitCodeFor(sum))
 		}
 		md := f.summaryMD()
 		if s := mdSection(t, md, "## Never settled: high or worse (1)"); !strings.Contains(s, "["+id+"] (bug, high)") {
@@ -810,4 +810,38 @@ func TestAFloorRunShowsOneSeverityPerIssue(t *testing.T) {
 	if !strings.Contains(round2, "- **FIXED** [i1] (bug, medium)") || strings.Contains(round2, "critical") {
 		t.Errorf("round 2 does not show the severity the floor used:\n%s", round2)
 	}
+}
+
+// The closing round can still settle what the loop left behind, and without a floor the
+// run ends as it always did.
+func TestAnIssueLeftBehindDoesNotAlwaysHoldTheRun(t *testing.T) {
+	left := func(t *testing.T, floor string) *fixture {
+		t.Helper()
+		f := newFixture(t, config.Loop{MaxIterations: 5, CleanRoundsToStop: 1, FixAt: floor, MaxFindingsPerRound: 1})
+		f.respond(1, reports("critical alpha", "high beta"))
+		f.editRepoOn(2)
+		f.respond(2, answers("i1", "fixed", "done"))
+		f.respond(3, reports())
+		return f
+	}
+	converges := func(t *testing.T, f *fixture) {
+		t.Helper()
+		sum, err := f.orchestrator().Run(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sum.Termination != model.TermConverged || model.ExitCodeFor(sum) != 0 {
+			t.Errorf("termination = %s (exit %d), want converged (exit 0)", sum.Termination, model.ExitCodeFor(sum))
+		}
+	}
+	t.Run("settled in the closing round", func(t *testing.T) {
+		f := left(t, "high")
+		f.finalLens()
+		f.respond(4, reports("high beta"))
+		f.editRepoOn(5)
+		f.respond(5, answers("i2", "fixed", "done"))
+		f.respond(6, reports())
+		converges(t, f)
+	})
+	t.Run("no floor", func(t *testing.T) { converges(t, left(t, "")) })
 }

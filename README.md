@@ -643,7 +643,8 @@ explained: each one acts under your identity on somebody else's branch.
 | `-check-live` | Validate, ping every agent, and exit. |
 
 Exit codes: `0` converged, or a review that **approved**; `2` hit
-`max_iterations` without converging (or a usage error); `3` the coder rejected
+`max_iterations` without converging, or left an issue at or above `loop.fix_at`
+unsettled (or a usage error); `3` the coder rejected
 every issue so nothing changed — deliberately *not* `0`, since "nobody agreed
 there was a problem" is not "the code is clean"; `4` the review **requested
 changes**; `5` the review was **inconclusive** (nothing blocking was found, but

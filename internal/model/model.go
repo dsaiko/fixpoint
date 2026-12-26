@@ -531,6 +531,8 @@ const (
 	// a finding is waiting for a person: see VerdictNeedsDecision.
 	TermNeedsDecision = "needs-decision"
 	TermReviewOnly    = "review-only" // single review round requested
+	// TermMaxIterations is a loop that stopped with work left: it ran out of rounds, or
+	// its rounds came back clean over an issue in RunSummary.NeverSettled.
 	TermMaxIterations = "max-iterations"
 	TermInterrupted   = "interrupted"
 	TermError         = "error"
@@ -780,9 +782,8 @@ func (s *RunSummary) WaitsForDecision() bool {
 func (s *RunSummary) NotFixedBelowFloor() []Issue { return s.unanswered(true) }
 
 // NeverSettled lists the issues at or above loop.fix_at that the run ended without an
-// answer to: the per-round cap held them back, or their fix did not land. A later round
-// that no longer reports one can still end the run as converged, so the reports have to
-// name it. Empty without a floor, where the run's reports are what they always were.
+// answer to: the per-round cap held them back, or their fix did not land. A run that has
+// one does not end as converged, even when its last rounds reported none. Empty without a floor, where the run's reports are what they always were.
 func (s *RunSummary) NeverSettled() []Issue { return s.unanswered(false) }
 
 // unanswered lists the issues nobody fixed, rejected or left for a person, on one side

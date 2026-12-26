@@ -18,7 +18,7 @@ mechanism:
 | `5` | The review was **inconclusive** — nothing blocking was found, but the panel did not reach quorum or the judge did not finish | your call; see below |
 | `6` | The loop is done, but a finding [needs your decision](concepts.md#when-a-fix-is-more-than-the-task-asks-for) | fail — the defect is still there |
 | `3` | The coder rejected every issue, so nothing changed | fail — "nobody agreed there was a problem" is not "the code is clean" |
-| `2` | Hit `max_iterations` without converging, or a usage error | fail |
+| `2` | Hit `max_iterations` without converging, left an issue at or above [`loop.fix_at`](concepts.md#when-the-loop-is-done) unsettled, or a usage error | fail |
 | `1` | Any other failure or interruption | fail |
 
 A verdict only ever makes the status worse, so an errored run keeps its own code:

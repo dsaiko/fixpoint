@@ -297,8 +297,8 @@ default. With `fix_at: high`:
   have resolved some of it.
 - **An issue at or above the floor that nobody settled is listed** under "Never
   settled": the per-round cap held it back, or its fix did not land, and no later round
-  reported it. It does not change how the run ends, so read that list before you trust a
-  `converged`.
+  reported it. A run that would have ended as `converged` ends as `max-iterations` (exit
+  code `2`) instead, unless its closing round settles the issue.
 
 The floor looks at how severe an issue is now. A `high` that comes back as `medium`
 after a fix counts as `medium`. An issue the coder has not fixed yet keeps the worst

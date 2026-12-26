@@ -1057,6 +1057,7 @@ func (o *Orchestrator) finishRun(ctx context.Context, sum *model.RunSummary, run
 		return err
 	}
 	settleDecisions(sum)
+	o.holdConverged(sum)
 	o.reportLeftOpen(sum)
 	if ctx.Err() != nil {
 		// A stop that lands here skips the squash below, so "converged" must not stand. A
@@ -1081,6 +1082,24 @@ func settleDecisions(sum *model.RunSummary) {
 	if sum.WaitsForDecision() {
 		sum.Termination = model.TermNeedsDecision
 	}
+}
+
+// holdConverged keeps a run with a floor from ending as converged over an issue at or
+// above that floor which nobody settled. Such a run stopped with work left, which is
+// what max-iterations says. It runs only after the closing phase, because a closing pass
+// can still settle the issue. Without a floor NeverSettled is empty and nothing changes.
+func (o *Orchestrator) holdConverged(sum *model.RunSummary) {
+	open := sum.NeverSettled()
+	if sum.Termination != model.TermConverged || len(open) == 0 {
+		return
+	}
+	ids := make([]string, 0, len(open))
+	for _, it := range open {
+		ids = append(ids, it.ID)
+	}
+	o.logf("the last rounds were clean, but %d issue(s) at or above loop.fix_at (%s) were never settled: %s; the run ends as %s, not %s",
+		len(open), sum.FixAt, strings.Join(ids, ", "), model.TermMaxIterations, model.TermConverged)
+	sum.Termination = model.TermMaxIterations
 }
 
 // reportLeftOpen logs what the run leaves to a person by design. The summary lists
