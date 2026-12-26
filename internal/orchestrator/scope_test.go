@@ -812,9 +812,9 @@ func TestAFloorRunShowsOneSeverityPerIssue(t *testing.T) {
 	}
 }
 
-// The closing round can still settle what the loop left behind, and without a floor the
-// run ends as it always did.
-func TestAnIssueLeftBehindDoesNotAlwaysHoldTheRun(t *testing.T) {
+// Issues the cap held back and no later round reported: the run is not converged, with a
+// floor or without one, unless the closing round still settles them.
+func TestAnIssueTheCapLeftBehindHoldsTheRun(t *testing.T) {
 	left := func(t *testing.T, floor string) *fixture {
 		t.Helper()
 		f := newFixture(t, config.Loop{MaxIterations: 5, CleanRoundsToStop: 1, FixAt: floor, MaxFindingsPerRound: 1})
@@ -824,24 +824,41 @@ func TestAnIssueLeftBehindDoesNotAlwaysHoldTheRun(t *testing.T) {
 		f.respond(3, reports())
 		return f
 	}
-	converges := func(t *testing.T, f *fixture) {
+	ends := func(t *testing.T, f *fixture, want string, exit int) {
 		t.Helper()
 		sum, err := f.orchestrator().Run(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
-		if sum.Termination != model.TermConverged || model.ExitCodeFor(sum) != 0 {
-			t.Errorf("termination = %s (exit %d), want converged (exit 0)", sum.Termination, model.ExitCodeFor(sum))
+		if sum.Termination != want || model.ExitCodeFor(sum) != exit {
+			t.Errorf("termination = %s (exit %d), want %s (exit %d)", sum.Termination, model.ExitCodeFor(sum), want, exit)
 		}
 	}
-	t.Run("settled in the closing round", func(t *testing.T) {
-		f := left(t, "high")
-		f.finalLens()
-		f.respond(4, reports("high beta"))
-		f.editRepoOn(5)
-		f.respond(5, answers("i2", "fixed", "done"))
-		f.respond(6, reports())
-		converges(t, f)
+	for _, floor := range []string{"", "high"} {
+		t.Run("settled in the closing round, floor "+floor, func(t *testing.T) {
+			f := left(t, floor)
+			f.finalLens()
+			f.respond(4, reports("high beta"))
+			f.editRepoOn(5)
+			f.respond(5, answers("i2", "fixed", "done"))
+			f.respond(6, reports())
+			ends(t, f, model.TermConverged, 0)
+		})
+		t.Run("not settled, floor "+floor, func(t *testing.T) {
+			ends(t, left(t, floor), model.TermMaxIterations, 2)
+		})
+	}
+	t.Run("the reports name it without a floor", func(t *testing.T) {
+		f := left(t, "")
+		o, logs := f.capturingOrchestrator()
+		if _, err := o.Run(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if s := mdSection(t, f.summaryMD(), "## Never settled (1)"); !strings.Contains(s, "[i2] (bug, high)") {
+			t.Errorf("the section does not name i2:\n%s", s)
+		}
+		if l := logs(); !strings.Contains(l, "but 1 issue(s) were never settled: i2;") || strings.Contains(l, "fix_at") {
+			t.Errorf("the log does not say why the run is not converged:\n%s", l)
+		}
 	})
-	t.Run("no floor", func(t *testing.T) { converges(t, left(t, "")) })
 }

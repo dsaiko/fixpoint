@@ -508,7 +508,11 @@ func renderLeftOpen(sb *strings.Builder, sum *model.RunSummary) {
 		list(open, true)
 	}
 	if open := sum.NeverSettled(); len(open) > 0 {
-		fmt.Fprintf(sb, "## Never settled: %s or worse (%d)\n\n", sum.FixAt, len(open))
+		floor := ""
+		if sum.FixAt != "" {
+			floor = ": " + sum.FixAt + " or worse"
+		}
+		fmt.Fprintf(sb, "## Never settled%s (%d)\n\n", floor, len(open))
 		sb.WriteString("The coder neither fixed nor rejected these: the per-round cap held them back, or their fix did not land. They were open when they were last reported, so the run does not count as converged.\n\n")
 		list(open, false)
 	}

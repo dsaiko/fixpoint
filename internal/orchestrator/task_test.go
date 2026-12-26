@@ -306,3 +306,62 @@ func TestAPromptThatHidesTheTaskIsWarnedAbout(t *testing.T) {
 		})
 	}
 }
+
+// A quorum counts agents, not what they looked at: two of three can finish while the one
+// that had the task lens did not, and then nobody checked the change against the task.
+func TestAnUncheckedTaskIsNotApproved(t *testing.T) {
+	const taskLens, plainLens = "acceptance", "bugs"
+	type seat struct {
+		agent, lens string
+		advisory    bool
+	}
+	plain := []seat{{agent: "a", lens: plainLens}, {agent: "b", lens: plainLens}}
+	for name, tc := range map[string]struct {
+		seats  []seat
+		noTask bool
+		want   int
+	}{
+		"its only reviewer failed":           {seats: append([]seat{{agent: "dead", lens: taskLens}}, plain...), want: model.ExitInconclusive},
+		"another reviewer completed it":      {seats: append([]seat{{agent: "dead", lens: taskLens}, {agent: "a", lens: taskLens}}, plain...)},
+		"one of two task lenses was lost":    {seats: append([]seat{{agent: "dead", lens: taskLens}, {agent: "a", lens: "acceptance-api"}}, plain...), want: model.ExitInconclusive},
+		"an advisory lens gates nothing":     {seats: append([]seat{{agent: "dead", lens: taskLens, advisory: true}, {agent: "a", lens: "acceptance-api"}}, plain...)},
+		"a lens that does not read the task": {seats: append([]seat{{agent: "dead", lens: "style"}, {agent: "a", lens: taskLens}}, plain...)},
+		"no task":                            {seats: append([]seat{{agent: "dead", lens: "style"}}, plain...), noTask: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := taskFixture(t, taskLensBody)
+			f.writeTask("- AC1 newest first\n")
+			if tc.noTask {
+				f.cfg.Target.Task = ""
+			}
+			f.cfg.Agents["a"], f.cfg.Agents["b"] = f.cfg.Agents["mock"], f.cfg.Agents["mock"]
+			f.cfg.Agents["dead"] = config.Agent{Command: []string{"false"}, PromptVia: "stdin", Timeout: config.Duration(time.Minute)}
+			dir := t.TempDir()
+			f.cfg.Roles.Review.Prompts = nil
+			for _, s := range tc.seats {
+				body := "{{.Prelude}}\n{{.OutputContract}}"
+				if strings.HasPrefix(s.lens, taskLens) {
+					body = taskLensBody
+				}
+				path := filepath.Join(dir, s.lens+".md")
+				if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				f.cfg.Roles.Review.Prompts = append(f.cfg.Roles.Review.Prompts, config.ReviewLens{Agent: s.agent, Prompt: path, Advisory: s.advisory})
+			}
+			for i := range tc.seats {
+				f.respond(i+1, `<review>{"findings": []}</review>`)
+			}
+			sum, err := f.orchestrator().Run(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := model.ExitCodeFor(sum); got != tc.want {
+				t.Errorf("exit = %d, want %d (verdict %+v)", got, tc.want, sum.Verdict)
+			}
+			if tc.want != 0 && !strings.Contains(strings.Join(sum.Verdict.Reasons, "\n"), "no reviewer completed "+taskLens+",") {
+				t.Errorf("the reasons do not name the lens: %q", sum.Verdict.Reasons)
+			}
+		})
+	}
+}

@@ -350,7 +350,9 @@ The rules apply in this order:
    doubt a finding that was actually made.
 2. Failing forge checks → **CHANGES_REQUESTED**. This half costs nothing and no
    model can argue with it.
-3. No quorum → **INCONCLUSIVE**. Never an approval.
+3. No quorum → **INCONCLUSIVE**. Never an approval. The same goes for a judge that
+   did not finish, and for a run with a task when no reviewer completed a lens that
+   reads it: the rest of the panel can reach quorum without having checked the task.
 4. Otherwise → **APPROVE**.
 
 Quorum is a strict majority of the panel's **agents**, and an agent counts only if

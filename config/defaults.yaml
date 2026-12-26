@@ -348,6 +348,8 @@ loop:
   # outright. Set it only as a cost lever, to bound what one round spends, knowing
   # the overflow waits (worst severity first, and every deferral promotes an issue
   # one tier so the tail cannot be starved by a lens that always has more to say).
+  # An issue still waiting when the loop ends makes the run end as max-iterations
+  # (exit 2), not converged.
   max_findings_per_round: 0
 
   # Consecutive zero-issue rounds required to stop. 2 pairs with

@@ -1244,8 +1244,8 @@ func TestRunSalvagesPartialFixWork(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run() err = %v, want salvage + continue", err)
 	}
-	if sum.Termination != model.TermConverged {
-		t.Fatalf("termination = %q, want converged after salvaged round", sum.Termination)
+	if sum.Termination != model.TermMaxIterations {
+		t.Fatalf("termination = %q, want max-iterations: nobody gave the salvaged issue a verdict", sum.Termination)
 	}
 	if sum.Rounds[0].CoderError == "" {
 		t.Error("round 1 CoderError not recorded")
@@ -1321,8 +1321,8 @@ func TestRunSalvagesVerifiedPartialWork(t *testing.T) {
 	if sum.Rounds[0].CommitSHA == "" {
 		t.Error("verified partial work must still be committed as a partial round")
 	}
-	if sum.Termination != model.TermConverged {
-		t.Errorf("termination = %q, want converged", sum.Termination)
+	if sum.Termination != model.TermMaxIterations {
+		t.Errorf("termination = %q, want max-iterations: nobody gave the salvaged issue a verdict", sum.Termination)
 	}
 }
 
@@ -1700,8 +1700,8 @@ func TestRunDefersFindingsOverCap(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run() err = %v", err)
 	}
-	if sum.Termination != model.TermConverged {
-		t.Fatalf("termination = %q, want converged", sum.Termination)
+	if sum.Termination != model.TermMaxIterations {
+		t.Fatalf("termination = %q, want max-iterations: i1 was never handed to the coder", sum.Termination)
 	}
 	r1 := sum.Rounds[0]
 	if r1.Fixed != 2 {
@@ -5142,9 +5142,9 @@ func TestFinalPhaseContinuesForDeferredWhenActiveAllRejected(t *testing.T) {
 
 // An issue the cap deferred never reached the coder, and it only gets there if a
 // later round's reviewers report it again. When they do not, the round reads as
-// clean and the loop converges -- exit 0 over work fixpoint itself withheld. The
-// streak is decided from one round's observations, so only the ledger can see it,
-// and the run must at least say so out loud.
+// clean and the loop stops over work fixpoint itself withheld. The streak is decided
+// from one round's observations, so only the ledger can see it: the run must say so and
+// must not end as converged.
 func TestConvergenceWarnsAboutIssuesTheCapNeverHandedOver(t *testing.T) {
 	f := newFixture(t, config.Loop{MaxIterations: 3, CleanRoundsToStop: 1, MaxFindingsPerRound: 1})
 	bug := model.ReviewFinding{Category: "correctness", Severity: "high", File: "a.go", Line: 1, Title: "off by one"}
@@ -5159,12 +5159,12 @@ func TestConvergenceWarnsAboutIssuesTheCapNeverHandedOver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sum.Termination != model.TermConverged {
-		t.Fatalf("termination = %q, want converged", sum.Termination)
+	if sum.Termination != model.TermMaxIterations {
+		t.Fatalf("termination = %q, want max-iterations", sum.Termination)
 	}
 	log := logs()
 	if !strings.Contains(log, "WARNING") || !strings.Contains(log, "i2") || !strings.Contains(log, "deferred") {
-		t.Errorf("converged run said nothing about the deferred issue it withheld; log:\n%s", log)
+		t.Errorf("run said nothing about the deferred issue it withheld; log:\n%s", log)
 	}
 }
 
@@ -5979,8 +5979,8 @@ func TestCommitPolicyPerRoundSquashesASalvagedRound(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run() err = %v, want salvage + continue", err)
 	}
-	if sum.Termination != model.TermConverged {
-		t.Fatalf("termination = %q, want converged after the salvaged round", sum.Termination)
+	if sum.Termination != model.TermMaxIterations {
+		t.Fatalf("termination = %q, want max-iterations: nobody gave the salvaged issue a verdict", sum.Termination)
 	}
 	if got := f.commitCount(); got != 2 {
 		t.Errorf("repo has %d commits, want 2 (initial + one squashed round)", got)

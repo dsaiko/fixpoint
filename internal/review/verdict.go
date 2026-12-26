@@ -101,6 +101,10 @@ type Input struct {
 	// ran has not been filtered, and approving on that basis trusts a step that did
 	// not happen.
 	FilterFailed bool
+	// TaskUnchecked names the lenses that compare the change with its task and that no
+	// reviewer completed. Quorum cannot see this, because it counts agents and not what
+	// they looked at. Like FilterFailed it only blocks the approval.
+	TaskUnchecked []string
 }
 
 // Decision is the verdict plus the whole reason it was reached, in the order the
@@ -124,7 +128,8 @@ type Decision struct {
 //  2. Failing CI requires changes. This half of the gate costs nothing and no
 //     model can talk it out of firing.
 //  3. Without quorum, silence proves nothing, so the best available outcome is
-//     INCONCLUSIVE -- never an approval.
+//     INCONCLUSIVE -- never an approval. The same holds when no reviewer completed a
+//     lens that checks the task, and when the judge did not finish.
 //  4. Otherwise approve.
 func Decide(in Input) Decision {
 	blockAt := in.BlockAt
@@ -168,6 +173,13 @@ func Decide(in Input) Decision {
 		d.Outcome = Inconclusive
 		d.Reasons = append(d.Reasons,
 			fmt.Sprintf("no finding at %s or above, but the panel did not reach quorum, so that silence is not evidence", blockAt),
+			quorumNote(in.Quorum))
+		return d
+	}
+	if len(in.TaskUnchecked) > 0 {
+		d.Outcome = Inconclusive
+		d.Reasons = append(d.Reasons,
+			fmt.Sprintf("no finding at %s or above, but no reviewer completed %s, so the change was not checked against its task", blockAt, strings.Join(in.TaskUnchecked, ", ")),
 			quorumNote(in.Quorum))
 		return d
 	}

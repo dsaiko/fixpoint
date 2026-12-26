@@ -63,7 +63,7 @@ func main() {
 }
 
 // run executes the CLI and returns the process exit status: 0 on success,
-// 2 when the loop hit max_iterations without converging (and on usage
+// 2 when the loop ended with work left or ran out of rounds (and on usage
 // errors, matching flag's convention), 1 for every failure or interruption.
 // stdout carries requested output (--list); stderr carries the run log. Keeping
 // them separate is what lets `fixpoint --list | grep` and shell completion work.

@@ -781,15 +781,16 @@ func (s *RunSummary) WaitsForDecision() bool {
 // or deferred when the run ended. Open decisions are not repeated here.
 func (s *RunSummary) NotFixedBelowFloor() []Issue { return s.unanswered(true) }
 
-// NeverSettled lists the issues at or above loop.fix_at that the run ended without an
-// answer to: the per-round cap held them back, or their fix did not land. A run that has
-// one does not end as converged, even when its last rounds reported none. Empty without a floor, where the run's reports are what they always were.
+// NeverSettled lists the issues at or above loop.fix_at -- every issue, without a floor --
+// that the run ended without an answer to: the per-round cap held them back, or their fix
+// did not land. A run that has one does not end as converged, even when its last rounds
+// reported none.
 func (s *RunSummary) NeverSettled() []Issue { return s.unanswered(false) }
 
 // unanswered lists the issues nobody fixed, rejected or left for a person, on one side
-// of loop.fix_at.
+// of loop.fix_at. Without a floor nothing is below it.
 func (s *RunSummary) unanswered(belowFloor bool) []Issue {
-	if s.FixAt == "" || s.ReviewOnly {
+	if s.ReviewOnly {
 		return nil
 	}
 	var out []Issue
@@ -797,7 +798,8 @@ func (s *RunSummary) unanswered(belowFloor bool) []Issue {
 		if it.Status == VerdictFixed || Settled(it.Status) {
 			continue
 		}
-		if WorseSeverity(s.FixAt, it.SeverityNow()) == belowFloor {
+		below := s.FixAt != "" && WorseSeverity(s.FixAt, it.SeverityNow())
+		if below == belowFloor {
 			out = append(out, it)
 		}
 	}
