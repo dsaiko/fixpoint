@@ -148,6 +148,8 @@ func TestValidate(t *testing.T) {
 		// refutation round never saw is one applyJudgment can never let the judge drop,
 		// however wrong it is, so the pair is refused at load rather than silently
 		// widened.
+		{"unknown fix_at", func(c *Config) { c.Loop.FixAt = "blocker" }, "loop.fix_at: unknown severity"},
+		{"fix_at in a review-only run", func(c *Config) { c.Loop.FixAt, c.Loop.ReviewOnly = "high", true }, ""},
 		{"unknown block_at", func(c *Config) { c.Review.BlockAt = "showstopper" }, "review.block_at: unknown severity"},
 		{"unknown refute_at", func(c *Config) { c.Review.RefuteAt = "urgent" }, "review.refute_at: unknown severity"},
 

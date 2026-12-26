@@ -983,3 +983,96 @@ func TestFormatTaskQuotesTheTask(t *testing.T) {
 		t.Errorf("FormatTask(blank) = %q, want no heading over nothing", got)
 	}
 }
+
+// The shipped coder prompt, with and without a task. Without one, nothing about tasks
+// or decisions may appear: the run has to behave as it did before either existed.
+func TestTheShippedFixPromptMentionsTheTaskOnlyWhenThereIsOne(t *testing.T) {
+	tmpl, err := Load("../../config/prompts/fix.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := FixData{Round: 2, Findings: "the findings", OutputContract: FixContractFor(false)}
+	without, err := Render(tmpl, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The three things a fix may not add on its own, and what to do instead.
+	scope := []string{"**public API**", "**another platform**", "**limit on input**", "Do not build it."}
+	for _, bad := range append([]string{"needs_decision", "task asks", "TASK.md"}, scope...) {
+		if strings.Contains(without, bad) {
+			t.Errorf("without a task the prompt says %q:\n%s", bad, without)
+		}
+	}
+	d.Task, d.OutputContract = FormatTask("TASK.md", "- AC1 newest first"), FixContractFor(true)
+	with, err := Render(tmpl, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range append([]string{"> - AC1 newest first", "more than the task asks for", `"verdict": "needs_decision"`}, scope...) {
+		if !strings.Contains(with, want) {
+			t.Errorf("with a task the prompt lacks %q:\n%s", want, with)
+		}
+	}
+}
+
+// "Report it again only if it is more severe than stated" needs the severity stated, in
+// the recent rounds and in the condensed ones.
+func TestHistoryStatesTheSeverityOfAWithheldFinding(t *testing.T) {
+	var rounds []model.RoundRecord
+	for i := 1; i <= historyRoundsInFull+1; i++ {
+		rounds = append(rounds, model.RoundRecord{Round: i, Findings: []model.Finding{
+			{ID: "f1", Title: "t", Severity: "low", Verdict: model.VerdictBelowFloor},
+			{ID: "f2", Title: "u", Severity: "high", Verdict: model.VerdictFixed},
+		}})
+	}
+	h := FormatHistory(rounds)
+	if n := strings.Count(h, "BELOW_FLOOR (low)"); n != len(rounds) {
+		t.Errorf("%d of %d entries state the severity:\n%s", n, len(rounds), h)
+	}
+	if strings.Contains(h, "FIXED (") {
+		t.Errorf("other entries changed:\n%s", h)
+	}
+}
+
+func TestHistoryExplainsAWithheldVerdictOnlyWhenOneIsThere(t *testing.T) {
+	round := func(v string) []model.RoundRecord {
+		return []model.RoundRecord{{Round: 1, Findings: []model.Finding{{ID: "f1", Title: "t", Verdict: v}}}}
+	}
+	if h := FormatHistory(round(model.VerdictFixed)); strings.Contains(h, "BELOW_FLOOR") || strings.Contains(h, "NEEDS_DECISION") {
+		t.Errorf("history explains verdicts nobody used:\n%s", h)
+	}
+	if h := FormatHistory(round(model.VerdictBelowFloor)); !strings.Contains(h, "marked BELOW_FLOOR") {
+		t.Errorf("history does not explain BELOW_FLOOR:\n%s", h)
+	}
+	if h := FormatHistory(round(model.VerdictNeedsDecision)); !strings.Contains(h, "marked NEEDS_DECISION") {
+		t.Errorf("history does not explain NEEDS_DECISION:\n%s", h)
+	}
+}
+
+// Refusing the input that causes a defect is how a path traversal or an injection is
+// fixed. Only a limit on input that is legitimate today is somebody else's decision.
+func TestRefusingMaliciousInputIsAnOrdinaryFix(t *testing.T) {
+	src, err := os.ReadFile("../../config/prompts/fix.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{"fix.md": string(src), "the contract": FixContractFor(true)} {
+		text = strings.Join(strings.Fields(text), " ")
+		for _, want := range []string{"that is legitimate today", "malicious or malformed input that causes the defect is a normal fix"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s lacks %q", name, want)
+			}
+		}
+	}
+}
+
+func TestHistoryLetsAWorseDecisionBeReportedAgain(t *testing.T) {
+	h := FormatHistory([]model.RoundRecord{{Round: 1, Findings: []model.Finding{
+		{ID: "f1", Title: "t", Severity: "medium", Verdict: model.VerdictNeedsDecision},
+	}}})
+	for _, want := range []string{"NEEDS_DECISION (medium)", "waiting for a person -- report one again only if it is more severe than stated"} {
+		if !strings.Contains(h, want) {
+			t.Errorf("history lacks %q:\n%s", want, h)
+		}
+	}
+}

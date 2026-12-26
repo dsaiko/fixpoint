@@ -287,6 +287,28 @@ func TestAbsorbRefusesADeclarationThatWouldBuryANewFindingUnderARejection(t *tes
 	}
 }
 
+// An issue waiting for a person is carried over like a rejected one, with the coder's
+// question intact, and is just as unable to swallow a new finding that cites its id.
+func TestAbsorbCarriesAnOpenDecisionWithoutBuryingANewFindingUnderIt(t *testing.T) {
+	l := NewLedger()
+	first := obs("a", "review-bugs", "bug", "high", "x.go", 4, "reader is unbounded")
+	id := l.Absorb(1, []model.Finding{first})[0].ID
+	l.Record(id, model.VerdictNeedsDecision, "needs a new option")
+
+	other := obs("b", "review-security", "security", "high", "auth/token.go", 91, "token compared in variable time")
+	other.IssueID = id
+	r2 := l.Absorb(2, []model.Finding{first, other})
+	if len(r2) != 2 {
+		t.Fatalf("got %d issues, want the decision and the new finding", len(r2))
+	}
+	if r2[0].ID != id || r2[0].Verdict != model.VerdictNeedsDecision || r2[0].VerdictDetail != "needs a new option" {
+		t.Errorf("carried issue = %+v, want the open decision as it was", r2[0])
+	}
+	if r2[1].Verdict != "" {
+		t.Errorf("the new finding inherited %q", r2[1].Verdict)
+	}
+}
+
 // The guard above must not turn every re-report of a rejected issue into a fresh
 // one: that would spend a cap slot on a decided problem every round. A declaration
 // backed by the ordinary evidence -- same file, agreeing title -- still joins.

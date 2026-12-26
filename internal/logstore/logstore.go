@@ -416,6 +416,7 @@ func renderSummaryMD(sum *model.RunSummary) string {
 			steps, SizeDesc(promptB), SizeDesc(outB))
 	}
 	sb.WriteString("\n")
+	renderLeftOpen(&sb, sum)
 	for _, r := range sum.Rounds {
 		fmt.Fprintf(&sb, "## Round %d\n\n", r.Round)
 		sb.WriteString("Assignments: ")
@@ -458,7 +459,7 @@ func renderSummaryMD(sum *model.RunSummary) string {
 			}
 			sb.WriteString("\n")
 		}
-		renderIssues(&sb, r)
+		renderIssues(&sb, sum, r)
 		renderVerify(&sb, r)
 		if len(r.Steps) > 0 {
 			sb.WriteString("Steps:\n\n")
@@ -488,6 +489,36 @@ func renderSummaryMD(sum *model.RunSummary) string {
 	return sb.String()
 }
 
+// renderLeftOpen lists what the run did not fix on purpose, ahead of the rounds: these
+// are the entries somebody still has to act on or accept, and a reader should not have
+// to collect them from the last round each one appeared in.
+func renderLeftOpen(sb *strings.Builder, sum *model.RunSummary) {
+	list := func(issues []model.Issue, detail bool) {
+		for _, it := range issues {
+			fmt.Fprintf(sb, "- [%s] (%s, %s) %s — %s\n", it.ID, it.Category, sum.SeverityOf(it), it.Loc(), it.Title)
+			if detail && it.VerdictDetail != "" {
+				fmt.Fprintf(sb, "  - %s\n", strings.Join(strings.Fields(it.VerdictDetail), " "))
+			}
+		}
+		sb.WriteString("\n")
+	}
+	if open := sum.OpenDecisions(); len(open) > 0 {
+		fmt.Fprintf(sb, "## Needs your decision (%d)\n\n", len(open))
+		sb.WriteString("The coder found these genuine, but fixing them would add something the task does not ask for. Nothing was built, and they are still open.\n\n")
+		list(open, true)
+	}
+	if open := sum.NeverSettled(); len(open) > 0 {
+		fmt.Fprintf(sb, "## Never settled: %s or worse (%d)\n\n", sum.FixAt, len(open))
+		sb.WriteString("The coder neither fixed nor rejected these: the per-round cap held them back, or their fix did not land. They were open when they were last reported, so the run does not count as converged.\n\n")
+		list(open, false)
+	}
+	if left := sum.NotFixedBelowFloor(); len(left) > 0 {
+		fmt.Fprintf(sb, "## Not fixed: below %s (%d)\n\n", sum.FixAt, len(left))
+		fmt.Fprintf(sb, "Less severe than `loop.fix_at: %s`. After round 1 the coder is not given such issues, and they do not keep the loop going. They were open when they were last reported and were not checked again, so a later fix may have resolved some of them.\n\n", sum.FixAt)
+		list(left, false)
+	}
+}
+
 // SizeDesc renders a byte count with its approximate token equivalent
 // (~4 bytes/token for English/code): "12.1 KB ≈ 3.0k tok".
 func SizeDesc(n int) string {
@@ -514,7 +545,7 @@ func ioTotals(sum *model.RunSummary) (steps, promptBytes, outputBytes int) {
 // -- more usefully when reading a run back -- which issues several agents found
 // independently. Corroboration is the strongest evidence a panel produces, and it
 // was previously invisible: two agents agreeing looked like two unrelated findings.
-func renderIssues(sb *strings.Builder, rec model.RoundRecord) {
+func renderIssues(sb *strings.Builder, sum *model.RunSummary, rec model.RoundRecord) {
 	if len(rec.Issues) == 0 {
 		return
 	}
@@ -531,7 +562,7 @@ func renderIssues(sb *strings.Builder, rec model.RoundRecord) {
 	sb.WriteString("):\n")
 	for _, it := range rec.Issues {
 		fmt.Fprintf(sb, "- **%s** [%s] (%s, %s) %s — %s",
-			strings.ToUpper(it.StatusOrDefault()), it.ID, it.Category, it.Severity, it.Loc(), it.Title)
+			strings.ToUpper(it.StatusOrDefault()), it.ID, it.Category, sum.SeverityOf(it), it.Loc(), it.Title)
 		if agents := it.Agents(); len(agents) > 1 {
 			fmt.Fprintf(sb, " _(reported by %s)_", strings.Join(agents, ", "))
 		}

@@ -156,9 +156,27 @@ is met by definition, so do not use this as a gate for people you do not trust.
 
 In your own config the file is `target.task`, relative to `target.path`. It works in
 `git-diff` mode only, and it goes to every lens, refute and judge prompt that contains
-`{{.Task}}`. A task no lens uses, or a lens that wants one the config does not name, is
-a startup error. A refute or judge prompt of your own that leaves it out only logs a
-warning.
+`{{.Task}}`. A review config with a task no lens uses, or a lens that wants a task the
+config does not name, is a startup error. A refute or judge prompt of your own that
+leaves it out only logs a warning.
+
+**In a fix run** the coder gets the task as well, so a fix does not grow past it: see
+[When a fix is more than the task asks for](../docs/concepts.md#when-a-fix-is-more-than-the-task-asks-for).
+No shipped `fix-` config sets a task. To use one, copy `fix-branch.yaml` into your
+project's `config/` under a new name and add:
+
+```yaml
+target:
+  task: TASK.md
+loop:
+  fix_at: high     # optional: from round 2 on, fix only high and critical issues
+```
+
+Add `review-acceptance` to its lenses if the run should also look for points of the
+task that are not met; the coder reads the task either way. Your own coder prompt has
+to contain `{{.Task}}`. With `-review-only` the coder does not run, so without that lens
+nothing checks the task, and the log says so. A fix run needs a clean working tree, so
+commit `TASK.md` or have git ignore it.
 
 ## Reviewing a design
 

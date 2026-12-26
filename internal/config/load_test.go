@@ -540,3 +540,23 @@ func TestPostOverrideDoesNotAcquireTheApprovalGate(t *testing.T) {
 		t.Error("-post set Review.PostIfApproved; the unconditional flag must stay unconditional")
 	}
 }
+
+// The severity floor is opt-in: no shipped config may turn it on by itself.
+func TestNoShippedConfigSetsAFloor(t *testing.T) {
+	b, err := os.ReadFile("../../config/defaults.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "\n  fix_at: \"\"\n") {
+		t.Error("defaults.yaml does not state loop.fix_at as empty")
+	}
+	for _, name := range []string{"fix-code", "fix-branch", "fix-pr"} {
+		l, err := LoadBundle(&Resolver{Bundles: []string{"../../config"}}, name, "", Overrides{PR: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if l.Config.Loop.FixAt != "" {
+			t.Errorf("%s: loop.fix_at = %q, want empty", name, l.Config.Loop.FixAt)
+		}
+	}
+}

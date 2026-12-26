@@ -582,7 +582,9 @@ The main sections of a task config:
   (placeholders `{issue}`, `{title}` for a single fix; `{round}`, `{fixed}`,
   `{rejected}` for a squashed one), and `clean_rounds_to_stop` (how many
   consecutive clean rounds end the run — `2` pairs well with `strategy: rotate`,
-  so a differently-assigned panel must confirm the clean result). The trust gates
+  so a differently-assigned panel must confirm the clean result), and `fix_at` (off
+  by default: the severity below which issues are listed instead of fixed from round 2
+  on, see [When the loop is done](docs/concepts.md#when-the-loop-is-done)). The trust gates
   are deliberately **not** here: they are command-line flags only, for the reason
   given under [Security model](docs/security.md).
 - **`review`** — what a review run concludes and how it says so: `block_at` (the
@@ -641,12 +643,14 @@ explained: each one acts under your identity on somebody else's branch.
 | `-check-live` | Validate, ping every agent, and exit. |
 
 Exit codes: `0` converged, or a review that **approved**; `2` hit
-`max_iterations` without converging (or a usage error); `3` the coder rejected
+`max_iterations` without converging, or left an issue at or above `loop.fix_at`
+unsettled (or a usage error); `3` the coder rejected
 every issue so nothing changed — deliberately *not* `0`, since "nobody agreed
 there was a problem" is not "the code is clean"; `4` the review **requested
 changes**; `5` the review was **inconclusive** (nothing blocking was found, but
 the panel did not reach quorum or the judge did not finish, so that silence is
-not evidence); `1` any other failure or interruption. A verdict only ever makes
+not evidence); `6` the loop is done but a finding **needs your decision** (only in a
+fix run with a task); `1` any other failure or interruption. A verdict only ever makes
 the status worse, so an errored or interrupted run keeps its own code. `SIGINT`/`SIGTERM` stop the run cleanly: the current step is abandoned and any edits
 in the tree are stashed, so nothing half-finished is left behind. Signal a second time to quit
 immediately without that reconciliation — which can leave the working tree dirty.

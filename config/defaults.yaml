@@ -354,6 +354,20 @@ loop:
   # strategy: rotate — a differently-assigned panel must confirm the clean result.
   clean_rounds_to_stop: 2
 
+  # The severity at which the work counts as done: critical, high, medium or low.
+  # Empty is off: every issue is fixed and every issue keeps the loop going.
+  #
+  # Round 1 is the same either way, and the coder gets everything. From round 2 on
+  # (the closing round included) it gets only issues at this severity or worse, and a
+  # round that reports none of those counts as clean. The rest are not fixed, and the
+  # summary lists them.
+  #
+  # Set it to high when a loop fixes what you asked for and then goes on finding one
+  # more medium issue in its own fixes, round after round. The price is in the closing
+  # round: a missing test is usually a medium finding, so with high it is listed there
+  # and not written. A review-only run ignores this key.
+  fix_at: ""
+
   # There are deliberately NO trust keys here. Fix rounds are authorized only by
   # -trusted-target / -allow-untrusted-fix on the command line, and fixpoint
   # refuses to load a config that sets either: this file may itself come from the
