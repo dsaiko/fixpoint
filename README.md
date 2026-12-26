@@ -36,6 +36,7 @@ Nothing is modified. The panel reads, the findings land in
 ```sh
 make review-code                      # the whole project
 make review-branch                    # only what this branch changed
+make review-task                      # …and whether it does what TASK.md asks
 make review-pr PR=170                 # a GitHub pull request
 make review-pr                        # …or your own PR, from its branch
 make review-pr POST=1                 # …and publish it, but only if it approved
@@ -538,6 +539,7 @@ command line.
 |---|---|
 | [review-code](config/review-code.yaml) | Review a whole project once, no edits. Needs `-trusted-bundle` (or `-trusted-target`) if the project ships its own bundle. |
 | [review-branch](config/review-branch.yaml) | Review only what this branch changed, no edits. The review-only twin of `fix-branch`. |
+| [review-task](config/review-task.yaml) | Review what this branch changed against its task (`TASK.md`) as well as for defects, no edits. Refuses to run without one. See [Reviewing against a task](config/README.md#reviewing-against-a-task). |
 | [review-pr](config/review-pr.yaml) | Review a GitHub pull request; review-only by default. See [Pull requests](docs/pull-requests.md). |
 | [review-design](config/review-design.yaml) | Review a design document (`-target docs/DESIGN.md`) or a project's architecture (`-target <dir>`), no edits. Structure, data and failure modes — not code defects. |
 | [create-design](config/create-design.yaml) | Draft a design from an assignment (`-target assignment.md`): the pool proposes independently, critiques anonymously, an editor synthesizes with dissent recorded. Writes `DESIGN.md` beside the assignment (or `-out`), never overwriting. |

@@ -1,6 +1,6 @@
 # The read-only Opus: every role that DECIDES rather than reviews -- the judge
-# (review-code, review-pr, review-branch, review-design), triage (fix-pr), the
-# planner (implement-*) and the design editor (create-design).
+# (review-code, review-pr, review-branch, review-task, review-design), triage
+# (fix-pr), the planner (implement-*) and the design editor (create-design).
 # Exact model id, not the `opus` alias -- see claude-coder.yaml.
 #
 # NAMED claude-opus SINCE 2026-10-08, was `claude`. The bare name had come to mean

@@ -276,18 +276,61 @@ func (c *Collector) prepareDocument() error {
 	if c.cfg.Document == "" {
 		return nil
 	}
+	return checkShownFile("target.document", c.documentPath())
+}
+
+// maxTask bounds the task file. It is refused past this rather than clipped: a
+// clipped task silently loses its LAST acceptance points, and the run would then
+// report a change as meeting criteria no reviewer was shown.
+const maxTask = 64 << 10
+
+// ReadTask returns the text of target.task, or "" when the config names none.
+//
+// Every failure is an error, unlike Intent beside it, which leaves out whatever it
+// cannot read: Intent is background, while the task is what the change is judged
+// AGAINST. A review that lost it has nothing to check and would report no unmet
+// point, which reads exactly like a change that meets them all.
+func (c *Collector) ReadTask() (string, error) {
+	if c.cfg.Task == "" {
+		return "", nil
+	}
+	path := c.taskPath()
+	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("target.task: there is no task file at %s, so there is nothing to check this change against -- write one (see \"Reviewing against a task\" in config/README.md), or use review-branch, which needs none", path)
+	}
+	if err := checkShownFile("target.task", path); err != nil {
+		return "", err
+	}
+	b, err := readNoFollow(path)
+	if err != nil {
+		return "", fmt.Errorf("target.task: %w", err)
+	}
+	if len(b) > maxTask {
+		return "", fmt.Errorf("target.task %s is %d bytes, over the %d a task may have: it goes whole into the prompt of every reviewer that checks it, and cutting it could drop an acceptance point unseen", path, len(b), maxTask)
+	}
+	// Judged on the QUOTED text, as Collect judges the intent: that is what the
+	// reviewers get, and quoting drops characters TrimSpace alone would keep.
+	if prompt.Quote(string(b)) == "" {
+		return "", fmt.Errorf("target.task %s is empty, so there is nothing to check this change against", path)
+	}
+	return string(b), nil
+}
+
+// checkShownFile applies the rules for a file fixpoint reads whole and shows to
+// every agent. key names the config key it came from.
+func checkShownFile(key, path string) error {
 	// Lstat: this file is read whole and shown to every agent, so following a
 	// symlink here would disclose its destination -- past the exclusions the
 	// directory collector applies (review run 20260813-124710). Checked here as
 	// well as at the -target flag, because target.document can also come from a
 	// config, and the choke point that reads the bytes is the one that must
 	// refuse.
-	info, err := os.Lstat(c.documentPath())
+	info, err := os.Lstat(path)
 	if err != nil {
-		return fmt.Errorf("target.document: %w", err)
+		return fmt.Errorf("%s: %w", key, err)
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("target.document %s is a symlink; fixpoint shows a document's bytes to every agent and will not follow one", c.documentPath())
+		return fmt.Errorf("%s %s is a symlink; fixpoint shows the file's bytes to every agent and will not follow one", key, path)
 	}
 	// The leaf check above is not enough, and the -target flag already learned
 	// this: the OS resolves every parent before it stats the leaf, so a repository
@@ -295,15 +338,15 @@ func (c *Collector) prepareDocument() error {
 	// passes it -- credentials really is a regular file -- while the bytes read
 	// are the operator's keys. The flag was fixed and this door was left open
 	// (review run 20260814-191024); one rule, two entry points.
-	if link, dest, found := config.EscapingSymlink(c.documentPath()); found {
-		return fmt.Errorf("target.document %s reaches its destination through %s, a symlink to %q that leaves the directory it sits in; fixpoint shows a document's bytes to every agent and will not follow one out of the tree",
-			c.documentPath(), link, dest)
+	if link, dest, found := config.EscapingSymlink(path); found {
+		return fmt.Errorf("%s %s reaches its destination through %s, a symlink to %q that leaves the directory it sits in; fixpoint shows the file's bytes to every agent and will not follow one out of the tree",
+			key, path, link, dest)
 	}
 	if info.IsDir() {
-		return fmt.Errorf("target.document %s is a directory; a document target is one file", c.documentPath())
+		return fmt.Errorf("%s %s is a directory; it must name one file", key, path)
 	}
 	if !info.Mode().IsRegular() {
-		return fmt.Errorf("target.document %s is not a regular file", c.documentPath())
+		return fmt.Errorf("%s %s is not a regular file", key, path)
 	}
 	return nil
 }
@@ -335,6 +378,14 @@ func (c *Collector) documentPath() string {
 		return c.cfg.Document
 	}
 	return filepath.Join(c.cfg.Path, c.cfg.Document)
+}
+
+// taskPath resolves target.task the same way.
+func (c *Collector) taskPath() string {
+	if filepath.IsAbs(c.cfg.Task) {
+		return c.cfg.Task
+	}
+	return filepath.Join(c.cfg.Path, c.cfg.Task)
 }
 
 // Scope reports, in one line, how much a run would review -- for --check, before

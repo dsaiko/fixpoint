@@ -35,7 +35,11 @@ type ReviewData struct {
 	//
 	// The individual fields above stay available: a template is free to lay them
 	// out itself, at the cost of that sharing.
-	Prelude        string
+	Prelude string
+	// Task is what the change was asked to do, from target.task (see FormatTask).
+	// Empty when the config names no task. It is not part of Prelude: only the lens
+	// that checks it should pay for it, and the shared prefix must not vary.
+	Task           string
 	OutputContract string
 }
 
@@ -1097,7 +1101,22 @@ func FormatIntent(intent string) string {
 	return sb.String()
 }
 
-// intentBytes is the backstop for the above, sitting above everything the
+// FormatTask renders the task file for the lens that checks a change against it.
+//
+// Quoted like everything else that comes from the target. That costs the lens
+// nothing -- criteria read the same behind a "> " -- and it is what keeps a task
+// file from adding instructions of its own to the review.
+func FormatTask(name, text string) string {
+	body := Quote(text)
+	if body == "" {
+		return ""
+	}
+	return "## The task (`" + Flatten(name) + "`)\n\n" +
+		UntrustedNote("the task file", "the criteria this change is judged against") +
+		body + "\n"
+}
+
+// intentBytes is the backstop for FormatIntent, sitting above everything the
 // collector can hand over so that in the ordinary case this changes nothing and
 // the marker a reader sees is the one the collector wrote.
 //
