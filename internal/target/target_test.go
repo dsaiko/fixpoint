@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -230,7 +231,7 @@ func TestReadNoFollowRefusesASymlink(t *testing.T) {
 	if err := os.WriteFile(regular, []byte("# real\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if b, err := readNoFollow(regular); err != nil || string(b) != "# real\n" {
+	if b, err := readNoFollow(regular, noLimit); err != nil || string(b) != "# real\n" {
 		t.Fatalf("readNoFollow(regular file) = %q, %v", b, err)
 	}
 
@@ -238,7 +239,7 @@ func TestReadNoFollowRefusesASymlink(t *testing.T) {
 	if err := os.Symlink(regular, link); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
-	b, err := readNoFollow(link)
+	b, err := readNoFollow(link, noLimit)
 	if err == nil {
 		t.Fatalf("readNoFollow followed a symlink and returned %q", b)
 	}
@@ -496,5 +497,29 @@ func TestReadTask(t *testing.T) {
 				t.Errorf("the refusal must name the key: %v", err)
 			}
 		})
+	}
+}
+
+// The limit bounds the READ, not only the result: a task path that points at
+// something huge must not be loaded into memory to be told it is too big. The file
+// is sparse, so it costs no disk.
+func TestReadTaskDoesNotReadPastItsLimit(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "TASK.md")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, 32<<20); err != nil {
+		t.Fatal(err)
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err := New(config.Target{Mode: config.ModeGitDiff, Path: dir, Task: "TASK.md"}).ReadTask()
+	runtime.ReadMemStats(&after)
+	if err == nil || !strings.Contains(err.Error(), "over the") {
+		t.Fatalf("ReadTask() = %v, want a refusal for its size", err)
+	}
+	if got := after.TotalAlloc - before.TotalAlloc; got > 4<<20 {
+		t.Errorf("%d bytes were allocated to refuse a file over the %d byte limit", got, maxTask)
 	}
 }

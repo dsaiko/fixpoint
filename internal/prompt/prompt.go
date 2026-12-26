@@ -683,7 +683,12 @@ type RefuteData struct {
 	// position on. It is the COMPLETE shared state of the round: no reviewer sees
 	// another's reasoning, only the findings themselves, so a position is a fresh
 	// judgment rather than an agreement with whoever spoke first.
-	Canonical      string
+	Canonical string
+	// Task is target.task as the reviewers got it (see FormatTask), or empty. A finding
+	// can say that the change does not do what the task asks. Without the task the only
+	// yardstick here is the repository, whose comments were written with the change and
+	// may call the deviation deliberate.
+	Task           string
 	OutputContract string
 }
 
@@ -798,13 +803,15 @@ comments, no trailing commas, no markdown fences inside the block.`
 // JudgeData is the placeholder set for the arbiter prompt. Same shape as the
 // refuter's: it must be able to check a finding against the code, not just read it.
 type JudgeData struct {
-	Mode           config.Mode
-	Path           string
-	Round          int
-	ModeGuidance   string
-	Target         string
-	Prelude        string
-	Canonical      string
+	Mode         config.Mode
+	Path         string
+	Round        int
+	ModeGuidance string
+	Target       string
+	Prelude      string
+	Canonical    string
+	// Task is target.task, for the reason given in RefuteData.
+	Task           string
 	OutputContract string
 }
 
@@ -1101,7 +1108,8 @@ func FormatIntent(intent string) string {
 	return sb.String()
 }
 
-// FormatTask renders the task file for the lens that checks a change against it.
+// FormatTask renders the task file for the lens that checks a change against it, and
+// for the refuters and the judge of what that lens found.
 //
 // Quoted like everything else that comes from the target. That costs the lens
 // nothing -- criteria read the same behind a "> " -- and it is what keeps a task

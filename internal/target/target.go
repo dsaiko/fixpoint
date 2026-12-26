@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -301,12 +302,13 @@ func (c *Collector) ReadTask() (string, error) {
 	if err := checkShownFile("target.task", path); err != nil {
 		return "", err
 	}
-	b, err := readNoFollow(path)
+	// One byte past the limit is enough to know it was crossed.
+	b, err := readNoFollow(path, maxTask+1)
 	if err != nil {
 		return "", fmt.Errorf("target.task: %w", err)
 	}
 	if len(b) > maxTask {
-		return "", fmt.Errorf("target.task %s is %d bytes, over the %d a task may have: it goes whole into the prompt of every reviewer that checks it, and cutting it could drop an acceptance point unseen", path, len(b), maxTask)
+		return "", fmt.Errorf("target.task %s is over the %d bytes a task may have: it goes whole into the prompt of every reviewer that checks it, and cutting it could drop an acceptance point unseen", path, maxTask)
 	}
 	// Judged on the QUOTED text, as Collect judges the intent: that is what the
 	// reviewers get, and quoting drops characters TrimSpace alone would keep.
@@ -358,7 +360,9 @@ func checkShownFile(key, path string) error {
 // the checked regular file for a link in between, and the read would then
 // disclose the destination to every agent (review run 20260813-161029). O_NOFOLLOW
 // closes the window by making the refusal and the read one syscall.
-func readNoFollow(path string) ([]byte, error) {
+//
+// It reads at most limit bytes; noLimit reads the whole file.
+func readNoFollow(path string, limit int64) ([]byte, error) {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		if errors.Is(err, syscall.ELOOP) {
@@ -367,8 +371,11 @@ func readNoFollow(path string) ([]byte, error) {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	return io.ReadAll(f)
+	return io.ReadAll(io.LimitReader(f, limit))
 }
+
+// noLimit is the readNoFollow limit of a file that is read whole whatever its size.
+const noLimit = math.MaxInt64
 
 // documentPath resolves target.document against target.path. Absolute stays
 // absolute, so a config can point at a document outside the project it anchors
@@ -572,7 +579,7 @@ func (c *Collector) Collect(ctx context.Context) (string, error) {
 			// read the same bytes rather than each excerpting its own copy. It flows
 			// through the same fencing and defanging as a diff -- it is target-authored
 			// content like everything else between the material markers.
-			doc, err := readNoFollow(c.documentPath())
+			doc, err := readNoFollow(c.documentPath(), noLimit)
 			if err != nil {
 				return "", fmt.Errorf("target.document: %w", err)
 			}

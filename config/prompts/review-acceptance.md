@@ -19,8 +19,8 @@ Report one finding for each point that is NOT MET:
   difference
 - quote the point, and say that it comes from the task. If a comment, a document
   or a test in the project states the opposite, name it and say that it
-  contradicts the task. Whoever checks your finding later does not have the task
-  in front of them and could take that comment for a deliberate decision.
+  contradicts the task. Otherwise whoever checks your finding later could take that
+  comment for a deliberate decision.
 
 Report a finding of severity medium for:
 

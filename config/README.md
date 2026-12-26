@@ -135,7 +135,13 @@ Users open the list to find what they wrote last.
 
 Number the points, because findings are named after them (`AC2 not met: ...`). A
 point that is not met is a `high` finding and blocks the approval. A point no test
-covers, and behaviour the task did not ask for, are `medium` and do not.
+covers, and behaviour the task did not ask for, are `medium` and do not. Findings
+that name different points are never merged because their titles look alike.
+
+The refuters and the judge get the task too. Their prompts say that a comment, a test
+or a document in the repository does not override it, so "the code says this is
+deliberate" is no reason to drop an unmet point. A finding that misreads the task can
+still be refuted.
 
 **No task, no review.** fixpoint reads the file at startup. If it is missing, empty,
 over 64 kB, or a symlink, the run stops with an error before any agent starts, and so
@@ -149,8 +155,10 @@ the same rules as a diff, and it needs no trust flag. But a task its author rewr
 is met by definition, so do not use this as a gate for people you do not trust.
 
 In your own config the file is `target.task`, relative to `target.path`. It works in
-`git-diff` mode only, and it goes to every lens whose prompt contains `{{.Task}}`.
-One without the other is a startup error.
+`git-diff` mode only, and it goes to every lens, refute and judge prompt that contains
+`{{.Task}}`. A task no lens uses, or a lens that wants one the config does not name, is
+a startup error. A refute or judge prompt of your own that leaves it out only logs a
+warning.
 
 ## Reviewing a design
 

@@ -50,8 +50,9 @@ roles:
 loop:
   review_only: true
 
-# See review-branch.yaml. It matters here for one more reason: the judge cannot drop
-# a high finding the reviewers stood behind, so an unmet point that the code's own
-# comments call deliberate still blocks.
+# See review-branch.yaml. Here the refuters and the judge also get the task, with the
+# rule that a comment, a test or a document in the repository does not override it.
+# That rule is an instruction to a model, not a control. The control is that the
+# judge cannot drop a high finding no reviewer doubted in the refutation round.
 review:
   refute: refute

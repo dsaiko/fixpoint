@@ -286,6 +286,9 @@ func New(l *config.Loaded, logf func(string, ...any)) (*Orchestrator, error) {
 	if err := checkTaskIsUsed(cfg, templates); err != nil {
 		return nil, err
 	}
+	if err := warnTaskUnseen(cfg, templates, logf); err != nil {
+		return nil, err
+	}
 	o := &Orchestrator{
 		cfg:          cfg,
 		source:       source,
@@ -325,6 +328,35 @@ func New(l *config.Loaded, logf func(string, ...any)) (*Orchestrator, error) {
 		o.collector.ExcludeLogs(rel)
 	}
 	return o, nil
+}
+
+// warnTaskUnseen says when the refuters or the judge will weigh findings about a task
+// their own prompt does not show them. Only a warning: the lens still checks the task,
+// and a project's own prompt may predate the placeholder.
+func warnTaskUnseen(cfg *config.Config, templates map[string]*template.Template, logf func(string, ...any)) error {
+	if cfg.Target.Task == "" {
+		return nil
+	}
+	const probe = "fixpoint-task-probe"
+	for _, p := range []struct {
+		name string
+		data any
+	}{
+		{cfg.Review.Refute, prompt.RefuteData{Task: probe}},
+		{cfg.Roles.Judge.Prompt, prompt.JudgeData{Task: probe}},
+	} {
+		if p.name == "" {
+			continue
+		}
+		text, err := prompt.Render(templates[p.name], p.data)
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(text, probe) {
+			logf("WARNING: target.task is set, but the prompt %s does not use {{.Task}}: it can throw out an unmet point because a comment in the code calls it deliberate", config.LensName(p.name))
+		}
+	}
+	return nil
 }
 
 // checkTaskIsUsed refuses a config where target.task and the {{.Task}} placeholder
@@ -5577,6 +5609,7 @@ func (o *Orchestrator) refuteWith(ctx context.Context, agentName string, round i
 		ModeGuidance:   o.guidance(),
 		Target:         material,
 		Canonical:      prompt.FormatCanonical(subject),
+		Task:           prompt.FormatTask(o.cfg.Target.Task, o.task),
 		OutputContract: prompt.RefuteContract,
 	}
 	d.Prelude = prompt.FormatPrelude(prompt.ReviewData{
@@ -5801,6 +5834,7 @@ func (o *Orchestrator) runJudge(ctx context.Context, rec *model.RoundRecord, mat
 		ModeGuidance:   o.guidance(),
 		Target:         material,
 		Canonical:      prompt.FormatCanonical(undecidedIssues(rec)),
+		Task:           prompt.FormatTask(o.cfg.Target.Task, o.task),
 		OutputContract: prompt.JudgeContract,
 	}
 	d.Prelude = prompt.FormatPrelude(prompt.ReviewData{
