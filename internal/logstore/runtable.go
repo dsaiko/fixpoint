@@ -128,6 +128,7 @@ type runStats struct {
 	finalRounds     int
 	coderFixed      int
 	coderReject     int
+	coderUndecided  int
 	coderDur        time.Duration
 	coderUsage      model.Usage
 	// total is every invocation's reported usage, reviewers and coder alike. It
@@ -248,6 +249,7 @@ func (st *runStats) absorbCosts(r model.RoundRecord, get getFn) {
 	}
 	st.coderFixed += r.Fixed
 	st.coderReject += r.Rejected
+	st.coderUndecided += r.Undecided
 	if r.Final {
 		st.finalRounds++
 	}
@@ -556,6 +558,9 @@ func runFacts(sum *model.RunSummary, st *runStats) [][2]string {
 	} else if !sum.ReviewOnly && !sum.Create && !sum.Implement {
 		strategy += " · no per-round cap"
 	}
+	if sum.FixAt != "" && !sum.ReviewOnly {
+		strategy += " · fixes " + sum.FixAt + " and above from round 2"
+	}
 	// A review-only run has exactly one round by design, so "max 5 round(s)" would
 	// describe a cap that can never bind -- same correction as the round banner.
 	switch {
@@ -628,6 +633,48 @@ func taskOutcomeLine(tasks []model.TaskOutcome) string {
 	return line.String()
 }
 
+// leftOpenRows is what the run leaves to a person. Each decision gets its row, because
+// the run is waiting for it; what the floor withheld is counted, and listed in the
+// summary.
+func leftOpenRows(sum *model.RunSummary) [][2]string {
+	var out [][2]string
+	for i, it := range sum.OpenDecisions() {
+		label := ""
+		if i == 0 {
+			label = "decide"
+		}
+		out = append(out, [2]string{label, agent.EscapeTerminal(firstLine(fmt.Sprintf("%s (%s) %s — %s", it.ID, it.Severity, it.Loc(), it.Title)))})
+	}
+	if left := sum.NotFixedBelowFloor(); len(left) > 0 {
+		counts := map[string]int{}
+		for _, it := range left {
+			counts[it.Severity]++
+		}
+		out = append(out, [2]string{"not fixed", agent.EscapeTerminal(fmt.Sprintf(
+			"%s, below loop.fix_at (%s); listed in the summary", severityMix(counts), sum.FixAt))})
+	}
+	return out
+}
+
+// coderLine sums up a fix run's coder: what it did with its issues, and what it cost.
+func coderLine(coder string, st *runStats) string {
+	line := fmt.Sprintf("%s · %d fixed · %d rejected · %s",
+		coder, st.coderFixed, st.coderReject, humanDuration(st.coderDur))
+	if st.coderUndecided > 0 {
+		line += fmt.Sprintf(" · %d for you to decide", st.coderUndecided)
+	}
+	if n := st.coderUsage.Tokens(); n > 0 {
+		// The coder is the run's most cache-dependent agent -- one measured run had
+		// it at 100% against reviewers at 0% -- so its rate belongs here for the
+		// same reason the reviewer column exists.
+		line += " · " + tokenCount(n) + " tok · " + cacheRate(st.coderUsage) + " cached"
+	}
+	if st.coderUsage.CostKnown {
+		line += " · " + costUSD(st.coderUsage)
+	}
+	return line
+}
+
 // runOutcome is the "what happened" block that closes the table.
 func runOutcome(sum *model.RunSummary, st *runStats) [][2]string {
 	out := [][2]string{}
@@ -650,18 +697,7 @@ func runOutcome(sum *model.RunSummary, st *runStats) [][2]string {
 	case sum.ReviewOnly:
 		out = append(out, [2]string{"coder", "not invoked (review-only run)"})
 	default:
-		line := fmt.Sprintf("%s · %d fixed · %d rejected · %s",
-			coder, st.coderFixed, st.coderReject, humanDuration(st.coderDur))
-		if n := st.coderUsage.Tokens(); n > 0 {
-			// The coder is the run's most cache-dependent agent -- one measured run had
-			// it at 100% against reviewers at 0% -- so its rate belongs here for the
-			// same reason the reviewer column exists.
-			line += " · " + tokenCount(n) + " tok · " + cacheRate(st.coderUsage) + " cached"
-		}
-		if st.coderUsage.CostKnown {
-			line += " · " + costUSD(st.coderUsage)
-		}
-		out = append(out, [2]string{"coder", line})
+		out = append(out, [2]string{"coder", coderLine(coder, st)})
 	}
 	if len(st.commits) > 0 {
 		// Under per_fix a long run makes dozens of commits, and listing them all would
@@ -692,9 +728,10 @@ func runOutcome(sum *model.RunSummary, st *runStats) [][2]string {
 	}
 	if len(stashed) > 0 {
 		out = append(out, [2]string{"stashed", fmt.Sprintf(
-			"%d rejected session(s) left edits: %s · recover with `git stash pop`",
+			"%d session(s) without a fix left edits: %s · recover with `git stash pop`",
 			len(stashed), strings.Join(stashed, " "))})
 	}
+	out = append(out, leftOpenRows(sum)...)
 	// The verdict is what a review run IS, so it goes above the exit line rather
 	// than being left for the reader to infer from an exit code.
 	if v := sum.Verdict; v != nil {

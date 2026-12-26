@@ -152,6 +152,23 @@ In your own config the file is `target.task`, relative to `target.path`. It work
 `git-diff` mode only, and it goes to every lens whose prompt contains `{{.Task}}`.
 One without the other is a startup error.
 
+**In a fix run** the coder gets the task as well, so a fix does not grow past it: see
+[When a fix is more than the task asks for](../docs/concepts.md#when-a-fix-is-more-than-the-task-asks-for).
+No shipped `fix-` config sets a task. To use one, copy `fix-branch.yaml` into your
+project's `config/` under a new name and add:
+
+```yaml
+target:
+  task: TASK.md
+loop:
+  fix_at: high     # optional: from round 2 on, fix only high and critical issues
+```
+
+Add `review-acceptance` to its lenses if the run should also look for points of the
+task that are not met; the coder reads the task either way. Your own coder prompt has
+to contain `{{.Task}}`. A fix run needs a clean working tree, so commit `TASK.md` or
+have git ignore it.
+
 ## Reviewing a design
 
 `review-design` runs the same pipeline as `review-code` — panel, refutation,

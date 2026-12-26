@@ -194,12 +194,15 @@ round_started      the lens→agent assignment (differs per round under `rotate`
 review_finished    observations, advisory, reviewer errors
 issues_aggregated  observations → issues, and how many were corroborated
 issues_deferred    the per-round cap biting, naming which issue ids waited
-fix_finished       the coder's self-report: issues handed over, fixed, rejected
+issues_below_floor what loop.fix_at kept from the coder: the floor and the issue ids
+fix_finished       the coder's self-report: issues handed over, fixed, rejected,
+                   and left for a person to decide (undecided)
 verify_finished    one gate run: attempt (initial|correction|salvage), per-check
                    results, and which failures actually block under the policy
 round_committed    sha, and whether it was salvaged partial work
 round_discarded    reason (verify_failed | salvage_verify_failed | interrupted |
-                   commit_failed | rejected_with_edits) and whether the work was
+                   commit_failed | rejected_with_edits |
+                   undecided_with_edits) and whether the work was
                    stashed
 round_clean        the convergence streak, and whether reviewer errors reset it
 run_finished       termination, rounds, error

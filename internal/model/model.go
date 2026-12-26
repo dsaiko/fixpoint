@@ -48,11 +48,11 @@ type Finding struct {
 	Origin Origin `json:"origin,omitempty"`
 
 	// Filled in after the coder round.
-	Verdict       string `json:"verdict,omitempty"` // fixed | rejected | deferred
+	Verdict       string `json:"verdict,omitempty"` // one of the Verdict* constants below
 	VerdictDetail string `json:"verdict_detail,omitempty"`
 }
 
-// The verdict state space is a closed set of four values. Keeping them as
+// The verdict state space is a closed set of six values. Keeping them as
 // named constants (rather than bare literals scattered across packages) gives
 // the set one authoritative home and lets the compiler catch typos.
 const (
@@ -65,6 +65,17 @@ const (
 	// terminal: reviewers see them as still open and re-report them until a
 	// later round has room.
 	VerdictDeferred = "deferred"
+	// VerdictNeedsDecision is the coder's third answer, available only when the run
+	// has a task (target.task): the finding is genuine, but resolving it would add
+	// something the task does not ask for, so a person has to decide. It is not a
+	// rejection. The issue stays open, it is not handed to a coder again in this run,
+	// and a run that ends with one may not report itself clean -- see
+	// RunSummary.OpenDecisions and TermNeedsDecision.
+	VerdictNeedsDecision = "needs_decision"
+	// VerdictBelowFloor marks a finding withheld from the coder because it is less
+	// severe than loop.fix_at and the run is past round 1. Unlike a deferral it is
+	// not queued: nothing promotes it, and only a more severe report brings it back.
+	VerdictBelowFloor = "below_floor"
 	// VerdictUnresolved is the display fallback for a finding the coder never
 	// ruled on (see VerdictOrDefault).
 	VerdictUnresolved = "unresolved"
@@ -143,7 +154,7 @@ type FixOutput struct {
 // FixResult is the coder's verdict on one finding.
 type FixResult struct {
 	ID      string `json:"id"`
-	Verdict string `json:"verdict"` // fixed | rejected
+	Verdict string `json:"verdict"` // fixed | rejected | needs_decision
 	Detail  string `json:"detail"`
 }
 
@@ -167,8 +178,11 @@ type RoundRecord struct {
 	ReviewErrors []string  `json:"review_errors,omitempty"`
 	Fixed        int       `json:"fixed"`
 	Rejected     int       `json:"rejected"`
-	// StashedRejects names the issues whose coder session rejected the finding yet
-	// left edits in the tree -- typically the probe work that disproved it. The
+	// Undecided counts the issues the coder left for a person this round
+	// (VerdictNeedsDecision).
+	Undecided int `json:"undecided,omitempty"`
+	// StashedRejects names the issues whose coder session changed no verdict to fixed
+	// (it rejected the finding, or left it for a person) yet left edits in the tree -- typically the probe work that disproved it. The
 	// edits belong to no verdict, so each session's were stashed and the round
 	// carried on; recorded here so the summary can say where that work went.
 	StashedRejects []string `json:"stashed_rejects,omitempty"`
@@ -315,6 +329,7 @@ type RunSummary struct {
 	// authorized them, since no config file may grant that.
 	MaxIterations       int           `json:"max_iterations,omitempty"`
 	MaxFindingsPerRound int           `json:"max_findings_per_round,omitempty"`
+	FixAt               string        `json:"fix_at,omitempty"` // loop.fix_at; empty = no floor
 	CommitPolicy        string        `json:"commit_policy,omitempty"`
 	Overrides           []string      `json:"overrides,omitempty"`
 	Coder               string        `json:"coder,omitempty"`
@@ -432,6 +447,8 @@ func ExitCode(termination string) int {
 		return 2
 	case TermAllRejected:
 		return 3
+	case TermNeedsDecision:
+		return ExitNeedsDecision
 	default: // interrupted, error
 		return 1
 	}
@@ -503,13 +520,17 @@ func EventLabel(event string) string {
 const (
 	ExitChangesRequested = 4
 	ExitInconclusive     = 5
+	ExitNeedsDecision    = 6
 )
 
 // Termination reasons.
 const (
-	TermConverged     = "converged"    // clean_rounds_to_stop consecutive clean rounds
-	TermAllRejected   = "all-rejected" // coder rejected every finding in a round
-	TermReviewOnly    = "review-only"  // single review round requested
+	TermConverged   = "converged"    // clean_rounds_to_stop consecutive clean rounds
+	TermAllRejected = "all-rejected" // coder rejected every finding in a round
+	// TermNeedsDecision replaces converged or all-rejected when the loop is done but
+	// a finding is waiting for a person: see VerdictNeedsDecision.
+	TermNeedsDecision = "needs-decision"
+	TermReviewOnly    = "review-only" // single review round requested
 	TermMaxIterations = "max-iterations"
 	TermInterrupted   = "interrupted"
 	TermError         = "error"
@@ -598,7 +619,7 @@ const (
 type Issue struct {
 	ID          string `json:"id"`
 	Fingerprint string `json:"fingerprint"`
-	Status      string `json:"status"` // open | fixed | rejected | deferred
+	Status      string `json:"status"` // open, or one of the Verdict* constants
 	Category    string `json:"category"`
 	Severity    string `json:"severity"` // worst severity any observation assigned
 	File        string `json:"file,omitempty"`
@@ -674,6 +695,69 @@ func (i Issue) StatusOrDefault() string {
 		return StatusOpen
 	}
 	return i.Status
+}
+
+// Settled reports whether a status closes an issue to the coder for the rest of the
+// run, however often it is reported again: rejected, because the coder decided it,
+// or needs_decision, because only a person can.
+func Settled(status string) bool {
+	return status == VerdictRejected || status == VerdictNeedsDecision
+}
+
+// finalIssues returns every issue of the run as the last round that saw it left it,
+// in the order they were first reported.
+func (s *RunSummary) finalIssues() []Issue {
+	at := map[string]int{}
+	var out []Issue
+	for _, r := range s.Rounds {
+		for _, it := range r.Issues {
+			if i, ok := at[it.ID]; ok {
+				out[i] = it
+				continue
+			}
+			at[it.ID] = len(out)
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+// OpenDecisions lists the issues waiting for a person: the coder found that the fix
+// would add something the task does not ask for.
+func (s *RunSummary) OpenDecisions() []Issue {
+	var out []Issue
+	for _, it := range s.finalIssues() {
+		if it.Status == VerdictNeedsDecision {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+// DecisionBlocks reports whether an open decision keeps the run from ending clean.
+// Without a floor every one does. With one, a decision below it is listed like any
+// other finding the run was told not to be held up by.
+func (s *RunSummary) DecisionBlocks(it Issue) bool {
+	return s.FixAt == "" || SeverityRank(it.Severity) <= SeverityRank(s.FixAt)
+}
+
+// NotFixedBelowFloor lists what loop.fix_at left behind: every issue below the floor
+// that nobody fixed or rejected, whether the floor withheld it or it was still open
+// or deferred when the run ended. Open decisions are not repeated here.
+func (s *RunSummary) NotFixedBelowFloor() []Issue {
+	if s.FixAt == "" || s.ReviewOnly {
+		return nil
+	}
+	var out []Issue
+	for _, it := range s.finalIssues() {
+		if it.Status == VerdictFixed || Settled(it.Status) {
+			continue
+		}
+		if SeverityRank(it.Severity) > SeverityRank(s.FixAt) {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 // RefuteOutput is a reviewer's answer in the refutation round: one position on

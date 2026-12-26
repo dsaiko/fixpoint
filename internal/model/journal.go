@@ -44,6 +44,7 @@ const (
 	EvReviewFinished   = "review_finished"
 	EvIssuesAggregated = "issues_aggregated"
 	EvIssuesDeferred   = "issues_deferred"
+	EvIssuesBelowFloor = "issues_below_floor"
 	EvFixFinished      = "fix_finished"
 	EvVerifyFinished   = "verify_finished"
 	EvRoundCommitted   = "round_committed"
@@ -80,6 +81,9 @@ const (
 	// wedged git): distinct from salvage_verify_failed, because the work was good
 	// and the reason it was not kept has nothing to do with the coder.
 	DiscardSalvageCommitFailed = "salvage_commit_failed"
+	// DiscardUndecidedWithEdits is the same for a session that left its issue for a
+	// person: whatever it tried first is not a fix, so it is stashed, not committed.
+	DiscardUndecidedWithEdits = "undecided_with_edits"
 	// DiscardRejectedWithEdits is the session whose coder rejected its one issue
 	// yet edited files: no verdict claims the edits, so they are stashed instead
 	// of committed. Session-scoped (session_discarded), and alone among these NOT
@@ -162,14 +166,21 @@ type JournalIssuesDeferred struct {
 	IDs      []string `json:"ids,omitempty"` // the deferred issues, worst-first
 }
 
+// JournalIssuesBelowFloor names what loop.fix_at withheld from the coder in a round.
+type JournalIssuesBelowFloor struct {
+	Floor string   `json:"floor"`
+	IDs   []string `json:"ids"`
+}
+
 // JournalFixFinished is the coder's self-report: a claim, not evidence. The
 // verify_finished record that follows is the part no model produced.
 type JournalFixFinished struct {
-	Agent    string `json:"agent"`
-	Issues   int    `json:"issues"` // handed to the coder this round
-	Fixed    int    `json:"fixed"`
-	Rejected int    `json:"rejected"`
-	Error    string `json:"error,omitempty"`
+	Agent     string `json:"agent"`
+	Issues    int    `json:"issues"` // handed to the coder this round
+	Fixed     int    `json:"fixed"`
+	Rejected  int    `json:"rejected"`
+	Undecided int    `json:"undecided,omitempty"` // left for a person
+	Error     string `json:"error,omitempty"`
 }
 
 // JournalVerifyFinished is one run of the deterministic gate. Blocking is narrower

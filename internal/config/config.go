@@ -1558,6 +1558,23 @@ type Loop struct {
 	CommitMessage     string `yaml:"commit_message"`
 	CleanRoundsToStop int    `yaml:"clean_rounds_to_stop"`
 
+	// FixAt is the severity floor for deciding when the work is done: "" (the
+	// default) is no floor. Round 1 ignores it and hands the coder everything. From
+	// round 2 on, the closing round included, the coder gets only issues at or above
+	// it, and a round that reports none of those counts as clean. What it withholds is
+	// listed in the run summary as not fixed.
+	//
+	// Round 1 is exempt because that is the one look at the change as its author left
+	// it. The later rounds mostly read what earlier fixes added, and that is where a
+	// loop finds one more medium issue every time and never stops.
+	//
+	// An issue's severity is the worst any reviewer gave it during the run, as
+	// everywhere else, so a later and milder reading does not take one below the floor.
+	//
+	// A review-only run has no coder to withhold anything from and ignores it, which
+	// keeps -review-only usable over a fix config that sets it.
+	FixAt string `yaml:"fix_at"`
+
 	// AllowUntrustedFix permits fix rounds in pr mode. A PR is
 	// externally-authored code: its content flows through reviewer findings
 	// into the coder prompt, and the coder edits files with permission checks
@@ -2064,6 +2081,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Loop.MaxFindingsPerRound < 0 {
 		return fmt.Errorf("loop.max_findings_per_round: must not be negative, got %d", c.Loop.MaxFindingsPerRound)
+	}
+	if c.Loop.FixAt != "" && !model.ValidSeverity(c.Loop.FixAt) {
+		return fmt.Errorf("loop.fix_at: unknown severity %q (want %s, or empty for no floor)", c.Loop.FixAt, strings.Join(model.Severities, " | "))
 	}
 	if !slices.Contains(commitPolicies, c.Loop.CommitPolicy) {
 		return fmt.Errorf("loop.commit_policy: unknown policy %q (want %s)", c.Loop.CommitPolicy, strings.Join(commitPolicies, " | "))

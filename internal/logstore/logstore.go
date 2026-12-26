@@ -416,6 +416,7 @@ func renderSummaryMD(sum *model.RunSummary) string {
 			steps, SizeDesc(promptB), SizeDesc(outB))
 	}
 	sb.WriteString("\n")
+	renderLeftOpen(&sb, sum)
 	for _, r := range sum.Rounds {
 		fmt.Fprintf(&sb, "## Round %d\n\n", r.Round)
 		sb.WriteString("Assignments: ")
@@ -486,6 +487,31 @@ func renderSummaryMD(sum *model.RunSummary) string {
 		}
 	}
 	return sb.String()
+}
+
+// renderLeftOpen lists what the run did not fix on purpose, ahead of the rounds: these
+// are the entries somebody still has to act on or accept, and a reader should not have
+// to collect them from the last round each one appeared in.
+func renderLeftOpen(sb *strings.Builder, sum *model.RunSummary) {
+	list := func(issues []model.Issue, detail bool) {
+		for _, it := range issues {
+			fmt.Fprintf(sb, "- [%s] (%s, %s) %s — %s\n", it.ID, it.Category, it.Severity, it.Loc(), it.Title)
+			if detail && it.VerdictDetail != "" {
+				fmt.Fprintf(sb, "  - %s\n", strings.Join(strings.Fields(it.VerdictDetail), " "))
+			}
+		}
+		sb.WriteString("\n")
+	}
+	if open := sum.OpenDecisions(); len(open) > 0 {
+		fmt.Fprintf(sb, "## Needs your decision (%d)\n\n", len(open))
+		sb.WriteString("The coder found these genuine, but fixing them would add something the task does not ask for. Nothing was built, and they are still open.\n\n")
+		list(open, true)
+	}
+	if left := sum.NotFixedBelowFloor(); len(left) > 0 {
+		fmt.Fprintf(sb, "## Not fixed: below %s (%d)\n\n", sum.FixAt, len(left))
+		fmt.Fprintf(sb, "`loop.fix_at: %s` kept these from the coder after round 1.\n\n", sum.FixAt)
+		list(left, false)
+	}
 }
 
 // SizeDesc renders a byte count with its approximate token equivalent

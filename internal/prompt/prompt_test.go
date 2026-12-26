@@ -983,3 +983,47 @@ func TestFormatTaskQuotesTheTask(t *testing.T) {
 		t.Errorf("FormatTask(blank) = %q, want no heading over nothing", got)
 	}
 }
+
+// The shipped coder prompt, with and without a task. Without one, nothing about tasks
+// or decisions may appear: the run has to behave as it did before either existed.
+func TestTheShippedFixPromptMentionsTheTaskOnlyWhenThereIsOne(t *testing.T) {
+	tmpl, err := Load("../../config/prompts/fix.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := FixData{Round: 2, Findings: "the findings", OutputContract: FixContractFor(false)}
+	without, err := Render(tmpl, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"needs_decision", "task asks", "TASK.md"} {
+		if strings.Contains(without, bad) {
+			t.Errorf("without a task the prompt says %q:\n%s", bad, without)
+		}
+	}
+	d.Task, d.OutputContract = FormatTask("TASK.md", "- AC1 newest first"), FixContractFor(true)
+	with, err := Render(tmpl, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"> - AC1 newest first", "more than the task asks for", `"verdict": "needs_decision"`} {
+		if !strings.Contains(with, want) {
+			t.Errorf("with a task the prompt lacks %q:\n%s", want, with)
+		}
+	}
+}
+
+func TestHistoryExplainsAWithheldVerdictOnlyWhenOneIsThere(t *testing.T) {
+	round := func(v string) []model.RoundRecord {
+		return []model.RoundRecord{{Round: 1, Findings: []model.Finding{{ID: "f1", Title: "t", Verdict: v}}}}
+	}
+	if h := FormatHistory(round(model.VerdictFixed)); strings.Contains(h, "BELOW_FLOOR") || strings.Contains(h, "NEEDS_DECISION") {
+		t.Errorf("history explains verdicts nobody used:\n%s", h)
+	}
+	if h := FormatHistory(round(model.VerdictBelowFloor)); !strings.Contains(h, "marked BELOW_FLOOR") {
+		t.Errorf("history does not explain BELOW_FLOOR:\n%s", h)
+	}
+	if h := FormatHistory(round(model.VerdictNeedsDecision)); !strings.Contains(h, "marked NEEDS_DECISION") {
+		t.Errorf("history does not explain NEEDS_DECISION:\n%s", h)
+	}
+}

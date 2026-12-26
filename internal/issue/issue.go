@@ -125,6 +125,9 @@ func (l *Ledger) Absorb(round int, observations []model.Finding) []model.Issue {
 //     already decided, and the history already tells reviewers not to re-report it.
 //     It is still returned, carrying that verdict, so the summary shows it came up
 //     again rather than silently dropping a reviewer's work.
+//   - NEEDS_DECISION: only a person can close it, so another coder session would be
+//     asked a question it has already answered. Carried over the same way, but it
+//     stays an open problem: the run does not end clean over it.
 //   - FIXED: the coder changed something, yet reviewers still see the problem. That
 //     is evidence the fix did not work, so the issue REOPENS. Treating it as closed
 //     would let a failed fix end the run as converged.
@@ -132,10 +135,13 @@ func (l *Ledger) Absorb(round int, observations []model.Finding) []model.Issue {
 func (l *Ledger) forRound(idx, round int) model.Issue {
 	it := l.issues[idx]
 	it.Observations = observationsIn(it.Observations, round)
-	if it.Status == model.VerdictRejected {
+	switch it.Status {
+	case model.VerdictRejected:
 		it.Verdict = model.VerdictRejected
 		it.VerdictDetail = "previously rejected; not re-submitted to the coder (" + it.VerdictDetail + ")"
 		return it
+	case model.VerdictNeedsDecision:
+		return it // the detail is the question itself, so it is kept as written
 	}
 	// Reopen: clear the carried verdict so this round's own decision is recorded.
 	l.issues[idx].Status = model.StatusOpen
@@ -234,8 +240,9 @@ func fileTitleMatch(it model.Issue, obs model.Finding) bool {
 // the now rejected id is refused by the rule below. A redirect therefore costs a
 // coder session and restarted aging, not the finding.
 //
-// It may NOT when the named issue was REJECTED in an earlier round, because that is
-// the one state where attaching an observation SUPPRESSES it: forRound carries the
+// It may NOT when the named issue was REJECTED in an earlier round (or left for a
+// person, which suppresses in the same way), because those are the states where
+// attaching an observation SUPPRESSES it: forRound carries the
 // rejection forward and coderWork then drops the issue, so the reported problem
 // never reaches the coder -- this round or any later one, since the issue stays
 // rejected. Every review prompt replays the history with issue ids, so a reviewer
@@ -246,7 +253,7 @@ func fileTitleMatch(it model.Issue, obs model.Finding) bool {
 // issue -- a slot spent, but seen -- and Absorb records the conflict.
 func (l *Ledger) declarationHolds(idx int, obs *model.Finding) bool {
 	it := l.issues[idx]
-	if it.Status != model.VerdictRejected {
+	if !model.Settled(it.Status) {
 		return true
 	}
 	return fingerprintMatch(it, *obs) || fileTitleMatch(it, *obs)
@@ -264,8 +271,8 @@ func (l *Ledger) noteRefusedDeclaration(round int, declared string, idx int, obs
 		return
 	}
 	l.conflicts = append(l.conflicts, fmt.Sprintf(
-		"round %d: %s declared issue %s, which is already rejected and does not match the report (%s:%d %q) -- recorded as %s instead",
-		round, obs.Agent, declared, obs.File, obs.Line, obs.Title, l.issues[idx].ID))
+		"round %d: %s declared issue %s, which is already %s and does not match the report (%s:%d %q) -- recorded as %s instead",
+		round, obs.Agent, declared, l.issues[l.byID[declared]].Status, obs.File, obs.Line, obs.Title, l.issues[idx].ID))
 }
 
 // TakeConflicts returns the declaration conflicts recorded since the last call and

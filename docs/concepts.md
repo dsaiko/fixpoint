@@ -278,6 +278,47 @@ being expensive, and every rejection reason is recorded in the run summary for a
 human to read. Rejecting on value is a judgment the operator can audit afterwards,
 which is the only reason it is safe to delegate.
 
+## When the loop is done
+
+A fix run ends after `clean_rounds_to_stop` rounds that found nothing. On a real
+project that can take long after the work itself is finished: each fix adds code, the
+next round reviews that code, and there is always one more medium issue in it.
+
+`loop.fix_at` sets the severity at which the work counts as done. It is off by
+default. With `fix_at: high`:
+
+- **Round 1 does not change.** The coder gets everything the reviewers reported.
+- **From round 2 on the coder gets only `high` and `critical` issues**, and a round
+  that reports none of those counts as clean. This includes the closing round, so a
+  `medium` gap in test coverage found there is listed and not fixed.
+- **Everything below the floor that was not fixed is listed** in the run summary
+  under "Not fixed", and counted in the table the run prints at the end.
+
+The severity of an issue is the worst one any reviewer gave it during the run. An
+issue that was `high` once stays at or above the floor when a later round calls it
+`medium`.
+
+The floor cannot stop a loop that keeps finding `high` issues. If they come from fixes
+that grow past what you asked for, give the run a task:
+
+### When a fix is more than the task asks for
+
+With `target.task` set, the coder of a fix run sees the task too (see
+[Reviewing against a task](../config/README.md#reviewing-against-a-task)). Some
+findings are right, but resolving them would need new public API, support for another
+platform, or a limit on input that the task never mentioned. The coder does not build
+that. It answers `needs_decision` and says what has to be decided.
+
+This is not a rejection. The issue stays open, no later round hands it to the coder
+again, and the summary lists it under "Needs your decision". A run that would have
+ended as `converged` or `all-rejected` ends as **`needs-decision`** instead, with exit
+code `6`. When `loop.fix_at` is set, only a decision at or above that severity does
+this; the ones below are listed and do not change how the run ends.
+
+To act on one, either add the point to the task and run again, or leave the code as it
+is. Without a task, none of this applies: the prompt and the possible answers are the
+same as before.
+
 ## One fix, one commit
 
 The coder is handed **exactly one issue per session**, under every commit policy.
