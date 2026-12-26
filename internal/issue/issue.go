@@ -13,6 +13,7 @@ package issue
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"unicode"
@@ -204,7 +205,7 @@ func fingerprintMatch(it model.Issue, obs model.Finding) bool {
 	if it.Fingerprint != Fingerprint(obs) {
 		return false
 	}
-	return !locationKeyed(obs) || titlesAgree(it.Title, obs.Title)
+	return !locationKeyed(obs) || sameTitledDefect(it, obs)
 }
 
 // fileTitleMatch reports whether an observation names the same file as an issue
@@ -213,7 +214,61 @@ func fileTitleMatch(it model.Issue, obs model.Finding) bool {
 	if obs.File == "" || normalizePath(it.File) != normalizePath(obs.File) {
 		return false
 	}
+	return sameTitledDefect(it, obs)
+}
+
+// sameTitledDefect is title agreement with one veto: an observation naming a point
+// of the task never joins an issue that is about another point.
+//
+// review-acceptance titles its findings "AC2 not met: ...", so two unmet points
+// agree on "not met" and usually on their subject, and merged one of them would be
+// lost behind the other's verdict. The points come from every report of the issue
+// and not only from its canonical title, which can be a worse reading by a lens that
+// has never heard of the task.
+func sameTitledDefect(it model.Issue, obs model.Finding) bool {
+	if point := taskPoint(obs.Title); point != "" {
+		known := taskPoint(it.Title)
+		for _, o := range it.Observations {
+			if known == point {
+				break
+			}
+			if p := taskPoint(o.Title); p != "" {
+				known = p
+			}
+		}
+		if known != "" && known != point {
+			return false
+		}
+	}
 	return titlesAgree(it.Title, obs.Title)
+}
+
+// taskPointRE matches the point or points a title OPENS with. An "AC" number is one
+// wherever it opens a title. Any other numbering a task may use ("R2", "Point 3", a
+// bare "3") counts only in front of "not met:" or "not tested:", so that a title
+// that merely starts with a name holding a digit is not read as a point.
+var taskPointRE = func() *regexp.Regexp {
+	const (
+		number = `[0-9]+(?:\.[0-9]+)*[a-z]?`
+		joint  = `[*_\x60\])]*\s*(?:,|&|\+|/|and)\s*[*_\x60\[(]*`
+		ac     = `ac[-\s#]?` + number + `\b`
+		other  = `(?:(?:point|criterion|requirement|item)\s+|[a-z]{1,3}[-#]?|#)?` + number + `\b`
+		status = `[^\pL\pN:]*(?:(?:is|are)\s+)?not\s+(?:met|tested)[^\pL\pN:]*:`
+	)
+	return regexp.MustCompile(`(?i)^[^\pL\pN]*(?:(` + ac + `(?:` + joint + ac + `)*)|(` +
+		other + `(?:` + joint + other + `)*)` + status + `)`)
+}()
+
+// taskPoint returns the point or points a title is about in one comparable
+// spelling, or "" for a title that names none.
+func taskPoint(title string) string {
+	m := taskPointRE.FindStringSubmatch(title)
+	if m == nil {
+		return ""
+	}
+	return strings.Join(strings.FieldsFunc(strings.ToLower(m[1]+m[2]), func(r rune) bool {
+		return notWordRune(r) && r != '.'
+	}), "")
 }
 
 // declarationHolds reports whether a reviewer's "this is issue X" may be taken at

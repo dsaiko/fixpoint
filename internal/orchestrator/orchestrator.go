@@ -82,6 +82,8 @@ type Orchestrator struct {
 	// the ONE session fixing its issue; another session naming it is answering a
 	// question that was not asked of it.
 	commissionedThreads map[string]bool
+	// task is the text of target.task, read once by loadTask before any agent runs.
+	task string
 	// gitExclude holds the logs dir as a repo-relative path when it lives
 	// inside target.path, so round commits and clean checks never touch the
 	// run's own logs.
@@ -281,6 +283,12 @@ func New(l *config.Loaded, logf func(string, ...any)) (*Orchestrator, error) {
 			return nil, err
 		}
 	}
+	if err := checkTaskIsUsed(cfg, templates); err != nil {
+		return nil, err
+	}
+	if err := warnTaskUnseen(cfg, templates, logf); err != nil {
+		return nil, err
+	}
 	o := &Orchestrator{
 		cfg:          cfg,
 		source:       source,
@@ -320,6 +328,64 @@ func New(l *config.Loaded, logf func(string, ...any)) (*Orchestrator, error) {
 		o.collector.ExcludeLogs(rel)
 	}
 	return o, nil
+}
+
+// warnTaskUnseen says when the refuters or the judge will weigh findings about a task
+// their own prompt does not show them. Only a warning: the lens still checks the task,
+// and a project's own prompt may predate the placeholder.
+func warnTaskUnseen(cfg *config.Config, templates map[string]*template.Template, logf func(string, ...any)) error {
+	if cfg.Target.Task == "" {
+		return nil
+	}
+	const probe = "fixpoint-task-probe"
+	for _, p := range []struct {
+		name string
+		data any
+	}{
+		{cfg.Review.Refute, prompt.RefuteData{Task: probe}},
+		{cfg.Roles.Judge.Prompt, prompt.JudgeData{Task: probe}},
+	} {
+		if p.name == "" {
+			continue
+		}
+		text, err := prompt.Render(templates[p.name], p.data)
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(text, probe) {
+			logf("WARNING: target.task is set, but the prompt %s does not use {{.Task}}: it can throw out an unmet point because a comment in the code calls it deliberate", config.LensName(p.name))
+		}
+	}
+	return nil
+}
+
+// checkTaskIsUsed refuses a config where target.task and the {{.Task}} placeholder
+// do not come together. A lens that asks for a task the config never names would
+// review against an empty one, find nothing unmet, and let the run approve; a task
+// no lens reads is a check that looks configured and never happens.
+//
+// It renders rather than searching the template source, so a mention inside a
+// comment does not count as use.
+func checkTaskIsUsed(cfg *config.Config, templates map[string]*template.Template) error {
+	const probe = "fixpoint-task-probe"
+	used := false
+	for _, l := range cfg.Roles.Review.Prompts {
+		text, err := prompt.Render(templates[l.Prompt], prompt.ReviewData{Task: probe})
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(text, probe) {
+			continue
+		}
+		used = true
+		if cfg.Target.Task == "" {
+			return fmt.Errorf("roles.review.prompts: %s checks the change against a task, and this config names none -- set target.task, or drop the lens", config.LensName(l.Prompt))
+		}
+	}
+	if cfg.Target.Task != "" && !used {
+		return errors.New("target.task is set but no lens in roles.review.prompts uses {{.Task}}, so nothing would check it -- add review-acceptance, or drop the key")
+	}
+	return nil
 }
 
 // loadCreateTemplates parses the editor and create-phase prompts, eagerly like
@@ -2264,8 +2330,33 @@ func (o *Orchestrator) preflightGuards(ctx context.Context, agentsInTarget bool)
 		o.preflightErr = err
 		return o.preflightErr
 	}
-	o.preflightErr = o.guardUntrustedGitConfig(ctx, agentsInTarget)
+	if err := o.guardUntrustedGitConfig(ctx, agentsInTarget); err != nil {
+		o.preflightErr = err
+		return o.preflightErr
+	}
+	o.preflightErr = o.loadTask()
 	return o.preflightErr
+}
+
+// loadTask reads target.task, once per run. It sits with the guards because they
+// are what -check, -check-live and a real run have in common, and all of them come
+// before the first agent: a missing task must cost nothing.
+//
+// Once, because a fix round could otherwise edit the criteria its own work is
+// judged by.
+func (o *Orchestrator) loadTask() error {
+	if o.cfg.Target.Task == "" || o.task != "" {
+		return nil
+	}
+	text, err := o.collector.ReadTask()
+	if err != nil {
+		return err
+	}
+	o.task = text
+	// Named, because a file left over from an earlier task is as readable as the
+	// right one and only the operator can tell them apart.
+	o.logf("task: %s (%d bytes)", o.cfg.Target.Task, len(text))
+	return nil
 }
 
 // guardPinnedHelpers refuses a run whose git/gh/glab resolved to a file inside
@@ -3726,6 +3817,7 @@ func (o *Orchestrator) runReviewAssignment(ctx context.Context, asg model.Assign
 		// round's reviewers share a cache prefix on, and one varying byte costs all
 		// of it. asg is deliberately not consulted here.
 		OutputContract: prompt.ReviewContract,
+		Task:           prompt.FormatTask(o.cfg.Target.Task, o.task),
 	}
 	d.Prelude = prompt.FormatPrelude(d)
 	text, err := prompt.Render(o.templates[asg.Lens], d)
@@ -5517,6 +5609,7 @@ func (o *Orchestrator) refuteWith(ctx context.Context, agentName string, round i
 		ModeGuidance:   o.guidance(),
 		Target:         material,
 		Canonical:      prompt.FormatCanonical(subject),
+		Task:           prompt.FormatTask(o.cfg.Target.Task, o.task),
 		OutputContract: prompt.RefuteContract,
 	}
 	d.Prelude = prompt.FormatPrelude(prompt.ReviewData{
@@ -5741,6 +5834,7 @@ func (o *Orchestrator) runJudge(ctx context.Context, rec *model.RoundRecord, mat
 		ModeGuidance:   o.guidance(),
 		Target:         material,
 		Canonical:      prompt.FormatCanonical(undecidedIssues(rec)),
+		Task:           prompt.FormatTask(o.cfg.Target.Task, o.task),
 		OutputContract: prompt.JudgeContract,
 	}
 	d.Prelude = prompt.FormatPrelude(prompt.ReviewData{

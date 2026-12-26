@@ -78,6 +78,7 @@ and in shell completion. The scope says what is examined.
 | `fix-code` | Review → fix → verify → commit loop over a whole project. Needs `-trusted-target`. |
 | `fix-branch` | The same loop over only what this branch changed (git-diff against the merge base with `@{upstream}`). Needs `-trusted-target`. |
 | `review-branch` | One review round over only what this branch changed, no edits. The review sibling of `fix-branch`. |
+| `review-task` | The same scope, checked against the task it was written for (`TASK.md`) as well as for defects, no edits. See [Reviewing against a task](#reviewing-against-a-task). |
 | `fix-pr` | The loop over a pull request, answering its open conversations. Needs `-allow-untrusted-fix`. |
 | `defaults` | Shared base — not runnable on its own; `fixpoint --list` marks it as such. Inherit it with `extends: defaults`. |
 
@@ -97,6 +98,67 @@ reviewer pool: a config that declares `roles.review.strategy` and
 decoded *over* the base and only assigns the keys it actually contains. That is
 also why `roles` in the base does not make it runnable — `--list` decides that on
 `roles.review.prompts`, which a base deliberately omits.
+
+## Reviewing against a task
+
+`review-task` asks one question `review-branch` cannot: does this branch do **what
+it was asked to do**? The lenses of `review-branch` see only the code, so a point
+that was left out, or built the wrong way round with a comment and a test that
+agree with it, looks fine to them.
+
+```sh
+fixpoint review-task --check                      # is there a task, and what would be reviewed
+fixpoint review-task                              # against the upstream branch
+fixpoint review-task -base-ref 'origin/main...'   # a branch that is already pushed
+```
+
+**Which one to use.** `review-task` when the work has a written task. It runs the
+acceptance lens beside bugs, security and concurrency. `review-branch` when there is
+no task, or when you want test coverage reviewed in general: `review-task` leaves
+`review-tests` out, because its acceptance lens already reports the points of the
+task that no test covers.
+
+**The task** is `TASK.md` in the project root, in plain markdown. The part that
+counts is a list of "Done when" points, each one something a reader can check
+against the code:
+
+```md
+# List notes newest first
+
+Users open the list to find what they wrote last.
+
+## Done when
+- AC1 `List` returns notes newest first.
+- AC2 `Prune` deletes notes older than the given age, but never a pinned one.
+- AC3 Both have a test that fails when the point is broken.
+```
+
+Number the points, because findings are named after them (`AC2 not met: ...`). A
+point that is not met is a `high` finding and blocks the approval. A point no test
+covers, and behaviour the task did not ask for, are `medium` and do not. Findings
+that name different points are never merged because their titles look alike.
+
+The refuters and the judge get the task too. Their prompts say that a comment, a test
+or a document in the repository does not override it, so "the code says this is
+deliberate" is no reason to drop an unmet point. A finding that misreads the task can
+still be refuted.
+
+**No task, no review.** fixpoint reads the file at startup. If it is missing, empty,
+over 64 kB, or a symlink, the run stops with an error before any agent starts, and so
+do `--check` and `--check-live`. The log names the file that was used: a `TASK.md`
+left over from earlier work reads as well as the right one, so replace it with each
+task.
+
+**What it does not protect against.** The file belongs to the project under review,
+so the author of the branch can edit it too. Reviewers get it quoted as data, under
+the same rules as a diff, and it needs no trust flag. But a task its author rewrote
+is met by definition, so do not use this as a gate for people you do not trust.
+
+In your own config the file is `target.task`, relative to `target.path`. It works in
+`git-diff` mode only, and it goes to every lens, refute and judge prompt that contains
+`{{.Task}}`. A task no lens uses, or a lens that wants one the config does not name, is
+a startup error. A refute or judge prompt of your own that leaves it out only logs a
+warning.
 
 ## Reviewing a design
 

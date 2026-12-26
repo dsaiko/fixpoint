@@ -35,6 +35,7 @@ ones referenced in the configuration are used. The shipped lenses:
 - [review-security.md](../config/prompts/review-security.md) — security
 - [review-concurrency.md](../config/prompts/review-concurrency.md) — concurrency
 - [review-tests.md](../config/prompts/review-tests.md) — test coverage of what the run changed
+- [review-acceptance.md](../config/prompts/review-acceptance.md) — whether the change does what its task asks (needs `target.task`; used by `review-task`)
 - [review-maintainability.md](../config/prompts/review-maintainability.md) — smells, simplification, docs (advisory; **shipped but not in any panel**)
 - [review-design.md](../config/prompts/review-design.md) — architecture (advisory; **shipped but not in any panel**)
 - [fix.md](../config/prompts/fix.md) — the coder's instructions

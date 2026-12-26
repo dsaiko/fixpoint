@@ -1957,3 +1957,36 @@ func TestValidateRefusesAgentOnTargetInternalPATH(t *testing.T) {
 		}
 	})
 }
+
+// A task is what a branch's CHANGE is checked against. Anywhere else the key would
+// be inert, or in pr mode read from whatever tree was checked out before the pull
+// request was, so it is refused there.
+func TestTaskRequiresGitDiffMode(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mode    Mode
+		wantErr string
+	}{
+		"git-diff":  {ModeGitDiff, ""},
+		"directory": {ModeDirectory, "only mode git-diff"},
+		"pr":        {ModePR, "only mode git-diff"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := validConfig(t)
+			cfg.Target.Mode = tc.mode
+			cfg.Target.Task = "TASK.md"
+			if tc.mode == ModeGitDiff {
+				cfg.Target.BaseRef = "main..."
+			}
+			if tc.mode == ModePR {
+				cfg.Target.PR = 7
+			}
+			err := cfg.Validate()
+			switch {
+			case tc.wantErr == "" && err != nil:
+				t.Fatalf("Validate() = %v, want nil", err)
+			case tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)):
+				t.Fatalf("Validate() = %v, want error containing %q", err, tc.wantErr)
+			}
+		})
+	}
+}

@@ -104,6 +104,16 @@ type Target struct {
 	// file to review is per-invocation by nature, the same argument as BaseRef and
 	// PR.
 	Document string `yaml:"document"`
+	// Task names the file holding what the change was asked to do. Its text goes to
+	// the lenses that use {{.Task}} (review-acceptance), which check the change
+	// against it, and to the refute and judge prompts, which must know what their
+	// findings were measured by; it is never the material. Relative to Path, or absolute.
+	//
+	// A key and not a flag, because a project keeps its task in one place and the
+	// config is what decides that a task is required at all. And not the pull
+	// request's description, which Collect already shows as background: the author of
+	// the change writes that, and it may be missing without failing the run.
+	Task string `yaml:"task"`
 	// Exclude removes paths from directory-mode collection. There is
 	// deliberately no include/allowlist counterpart: an allowlist has to be
 	// re-derived for every language and silently drops whatever it forgets,
@@ -2027,6 +2037,12 @@ func (c *Config) Validate() error {
 	// happens -- same rule as every other refused-inert key here.
 	if c.Target.Document != "" && c.Target.Mode != ModeDirectory {
 		return fmt.Errorf("target.document is set but target.mode is %q: a document target reviews one file as the material, which only mode directory supports", c.Target.Mode)
+	}
+	// A task judges a CHANGE, so it needs a mode that has one. pr mode has one too
+	// but is refused: the task is read before anything is spent, and at that point
+	// the tree is still whatever the operator had checked out, not the pull request.
+	if c.Target.Task != "" && c.Target.Mode != ModeGitDiff {
+		return fmt.Errorf("target.task is set but target.mode is %q: a task is checked against a branch's changes, which only mode git-diff supports", c.Target.Mode)
 	}
 	// A pr-mode run needs a number, but it does not need one YET when the
 	// invocation said to take the branch's own pull request: that resolution runs

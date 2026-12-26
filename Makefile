@@ -13,7 +13,7 @@ GOVULNCHECK   := go run golang.org/x/vuln/cmd/govulncheck@v1.7.0
 GORELEASER    := go run github.com/goreleaser/goreleaser/v2@v2.20.3
 
 .PHONY: list all build test test-race cover cover-html vet fmt fmt-check lint staticcheck vulncheck audit tidy tidy-check check check-live bench bench-seeds bench-readme bench-publish implement-go implement-node implement-java implement-web \
-        fix-code fix-branch fix-pr review-code review-branch review-pr review-design create-design clean clean-logs run help \
+        fix-code fix-branch fix-pr review-code review-branch review-task review-pr review-design create-design clean clean-logs run help \
         release-check release-snapshot release-verify
 
 all: build
@@ -231,6 +231,10 @@ bench-check:
 ## review-branch: one review round over only what this branch changed
 review-branch: build
 	./$(BINARY) review-branch --trusted-target
+
+## review-task: one review round over this branch, checked against TASK.md
+review-task: build
+	./$(BINARY) review-task --trusted-target
 
 ## fix-pr: review -> fix -> verify -> commit over a pull request; POST=1 also answers its conversations
 ## Pass the number as PR=<n>, or omit it on your OWN pull request's branch.

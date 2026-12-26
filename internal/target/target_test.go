@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -230,7 +231,7 @@ func TestReadNoFollowRefusesASymlink(t *testing.T) {
 	if err := os.WriteFile(regular, []byte("# real\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if b, err := readNoFollow(regular); err != nil || string(b) != "# real\n" {
+	if b, err := readNoFollow(regular, noLimit); err != nil || string(b) != "# real\n" {
 		t.Fatalf("readNoFollow(regular file) = %q, %v", b, err)
 	}
 
@@ -238,7 +239,7 @@ func TestReadNoFollowRefusesASymlink(t *testing.T) {
 	if err := os.Symlink(regular, link); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
-	b, err := readNoFollow(link)
+	b, err := readNoFollow(link, noLimit)
 	if err == nil {
 		t.Fatalf("readNoFollow followed a symlink and returned %q", b)
 	}
@@ -437,5 +438,88 @@ func TestPrepareDocumentRefusesAnEscapingAncestor(t *testing.T) {
 	ok := New(config.Target{Mode: "directory", Path: repo, Document: filepath.Join("linked", "DESIGN.md")})
 	if err := ok.prepareDocument(); err != nil {
 		t.Errorf("a link that stays inside the tree was refused: %v", err)
+	}
+}
+
+// The task is what a change is judged against, so every way of not having one is an
+// error. An empty string would reach the reviewers as "no criteria" and come back as
+// "nothing unmet".
+func TestReadTask(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("TASK.md", "# Task\n\n- AC1 newest first\n")
+	write("blank.md", " \n\t\n")
+	write("control.md", "\x07\x07\n")
+	write("huge.md", strings.Repeat("x", maxTask+1))
+	if err := os.Mkdir(filepath.Join(dir, "docs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dir, "TASK.md"), filepath.Join(dir, "link.md")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "credentials"), []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "escape")); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, tc := range map[string]struct{ task, want, wantErr string }{
+		"none configured":    {"", "", ""},
+		"present":            {"TASK.md", "# Task\n\n- AC1 newest first\n", ""},
+		"absolute":           {filepath.Join(dir, "TASK.md"), "# Task\n\n- AC1 newest first\n", ""},
+		"missing":            {"NOPE.md", "", "there is no task file at"},
+		"blank":              {"blank.md", "", "is empty"},
+		"renders to nothing": {"control.md", "", "is empty"},
+		"too long":           {"huge.md", "", "over the"},
+		"directory":          {"docs", "", "is a directory"},
+		"symlink":            {"link.md", "", "is a symlink"},
+		"escaping parent":    {filepath.Join("escape", "credentials"), "", "leaves the directory it sits in"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := New(config.Target{Mode: config.ModeGitDiff, Path: dir, Task: tc.task}).ReadTask()
+			if tc.wantErr == "" {
+				if err != nil || got != tc.want {
+					t.Fatalf("ReadTask() = %q, %v, want %q", got, err, tc.want)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("ReadTask() = %v, want error containing %q", err, tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), "target.task") {
+				t.Errorf("the refusal must name the key: %v", err)
+			}
+		})
+	}
+}
+
+// The limit bounds the READ, not only the result: a task path that points at
+// something huge must not be loaded into memory to be told it is too big. The file
+// is sparse, so it costs no disk.
+func TestReadTaskDoesNotReadPastItsLimit(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "TASK.md")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, 32<<20); err != nil {
+		t.Fatal(err)
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err := New(config.Target{Mode: config.ModeGitDiff, Path: dir, Task: "TASK.md"}).ReadTask()
+	runtime.ReadMemStats(&after)
+	if err == nil || !strings.Contains(err.Error(), "over the") {
+		t.Fatalf("ReadTask() = %v, want a refusal for its size", err)
+	}
+	if got := after.TotalAlloc - before.TotalAlloc; got > 4<<20 {
+		t.Errorf("%d bytes were allocated to refuse a file over the %d byte limit", got, maxTask)
 	}
 }
