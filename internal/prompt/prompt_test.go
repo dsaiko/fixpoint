@@ -996,7 +996,9 @@ func TestTheShippedFixPromptMentionsTheTaskOnlyWhenThereIsOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range []string{"needs_decision", "task asks", "TASK.md"} {
+	// The three things a fix may not add on its own, and what to do instead.
+	scope := []string{"**public API**", "**another platform**", "**limit on input**", "Do not build it."}
+	for _, bad := range append([]string{"needs_decision", "task asks", "TASK.md"}, scope...) {
 		if strings.Contains(without, bad) {
 			t.Errorf("without a task the prompt says %q:\n%s", bad, without)
 		}
@@ -1006,10 +1008,29 @@ func TestTheShippedFixPromptMentionsTheTaskOnlyWhenThereIsOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"> - AC1 newest first", "more than the task asks for", `"verdict": "needs_decision"`} {
+	for _, want := range append([]string{"> - AC1 newest first", "more than the task asks for", `"verdict": "needs_decision"`}, scope...) {
 		if !strings.Contains(with, want) {
 			t.Errorf("with a task the prompt lacks %q:\n%s", want, with)
 		}
+	}
+}
+
+// "Report it again only if it is more severe than stated" needs the severity stated, in
+// the recent rounds and in the condensed ones.
+func TestHistoryStatesTheSeverityOfAWithheldFinding(t *testing.T) {
+	var rounds []model.RoundRecord
+	for i := 1; i <= historyRoundsInFull+1; i++ {
+		rounds = append(rounds, model.RoundRecord{Round: i, Findings: []model.Finding{
+			{ID: "f1", Title: "t", Severity: "low", Verdict: model.VerdictBelowFloor},
+			{ID: "f2", Title: "u", Severity: "high", Verdict: model.VerdictFixed},
+		}})
+	}
+	h := FormatHistory(rounds)
+	if n := strings.Count(h, "BELOW_FLOOR (low)"); n != len(rounds) {
+		t.Errorf("%d of %d entries state the severity:\n%s", n, len(rounds), h)
+	}
+	if strings.Contains(h, "FIXED (") {
+		t.Errorf("other entries changed:\n%s", h)
 	}
 }
 

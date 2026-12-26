@@ -622,12 +622,15 @@ type Issue struct {
 	Status      string `json:"status"` // open, or one of the Verdict* constants
 	Category    string `json:"category"`
 	Severity    string `json:"severity"` // worst severity any observation assigned
-	File        string `json:"file,omitempty"`
-	Line        int    `json:"line,omitempty"`
-	Title       string `json:"title"`
-	Description string `json:"description,omitempty"`
-	Suggestion  string `json:"suggestion,omitempty"`
-	Advisory    bool   `json:"advisory,omitempty"`
+	// SeveritySinceFix is the worst severity reported since the coder last fixed this
+	// issue, and empty until it comes back after a fix. See SeverityNow.
+	SeveritySinceFix string `json:"severity_since_fix,omitempty"`
+	File             string `json:"file,omitempty"`
+	Line             int    `json:"line,omitempty"`
+	Title            string `json:"title"`
+	Description      string `json:"description,omitempty"`
+	Suggestion       string `json:"suggestion,omitempty"`
+	Advisory         bool   `json:"advisory,omitempty"`
 
 	// Observations are every raw report grouped under this issue, preserved rather
 	// than collapsed: which agent and which lens found a problem is evidence about
@@ -689,6 +692,16 @@ func (i Issue) Loc() string {
 	return i.File
 }
 
+// SeverityNow is the severity loop.fix_at is compared with: the worst reading of the
+// problem as it stands. A high that comes back as medium after a fix is a medium; one
+// nobody has worked on yet keeps the worst reading it ever got.
+func (i Issue) SeverityNow() string {
+	if i.SeveritySinceFix != "" {
+		return i.SeveritySinceFix
+	}
+	return i.Severity
+}
+
 // StatusOrDefault reports the issue's status, defaulting to open.
 func (i Issue) StatusOrDefault() string {
 	if i.Status == "" {
@@ -734,11 +747,21 @@ func (s *RunSummary) OpenDecisions() []Issue {
 	return out
 }
 
-// DecisionBlocks reports whether an open decision keeps the run from ending clean.
+// WaitsForDecision reports whether an open decision keeps the run from ending clean.
 // Without a floor every one does. With one, a decision below it is listed like any
-// other finding the run was told not to be held up by.
-func (s *RunSummary) DecisionBlocks(it Issue) bool {
-	return s.FixAt == "" || SeverityRank(it.Severity) <= SeverityRank(s.FixAt)
+// other finding the run was told not to be held up by -- but never a high or a
+// critical one, however high the floor is set.
+func (s *RunSummary) WaitsForDecision() bool {
+	bar := "high"
+	if WorseSeverity(bar, s.FixAt) {
+		bar = s.FixAt
+	}
+	for _, it := range s.OpenDecisions() {
+		if s.FixAt == "" || !WorseSeverity(bar, it.SeverityNow()) {
+			return true
+		}
+	}
+	return false
 }
 
 // NotFixedBelowFloor lists what loop.fix_at left behind: every issue below the floor
@@ -753,7 +776,7 @@ func (s *RunSummary) NotFixedBelowFloor() []Issue {
 		if it.Status == VerdictFixed || Settled(it.Status) {
 			continue
 		}
-		if SeverityRank(it.Severity) > SeverityRank(s.FixAt) {
+		if WorseSeverity(s.FixAt, it.SeverityNow()) {
 			out = append(out, it)
 		}
 	}

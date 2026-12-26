@@ -624,7 +624,7 @@ func FormatHistory(rounds []model.RoundRecord) string {
 			rounds[full-1].Round)
 		for _, r := range rounds[:full] {
 			for _, f := range r.Findings {
-				fmt.Fprintf(&sb, "- [%s] %s — %s\n", historyID(f), Flatten(f.Loc()), strings.ToUpper(f.VerdictOrDefault()))
+				fmt.Fprintf(&sb, "- [%s] %s — %s\n", historyID(f), Flatten(f.Loc()), historyVerdict(f))
 			}
 		}
 		sb.WriteString("\n")
@@ -636,11 +636,21 @@ func FormatHistory(rounds []model.RoundRecord) string {
 		}
 		for _, f := range r.Findings {
 			fmt.Fprintf(&sb, "- [%s] %s %s — %s: %s\n", historyID(f), Flatten(f.Loc()), Flatten(f.Title),
-				strings.ToUpper(f.VerdictOrDefault()), clip(Flatten(f.VerdictDetail), historyDetailMax))
+				historyVerdict(f), clip(Flatten(f.VerdictDetail), historyDetailMax))
 		}
 		sb.WriteString("\n")
 	}
 	return strings.TrimRight(sb.String(), "\n")
+}
+
+// historyVerdict is a finding's verdict as the history states it. A withheld one carries
+// its severity, because the reader is asked to report it again only if it is worse.
+func historyVerdict(f model.Finding) string {
+	v := strings.ToUpper(f.VerdictOrDefault())
+	if f.Verdict == model.VerdictBelowFloor {
+		v += " (" + Flatten(f.Severity) + ")"
+	}
+	return v
 }
 
 // FormatStale is the warning handed to a coder session whose issue names files

@@ -495,7 +495,7 @@ func renderSummaryMD(sum *model.RunSummary) string {
 func renderLeftOpen(sb *strings.Builder, sum *model.RunSummary) {
 	list := func(issues []model.Issue, detail bool) {
 		for _, it := range issues {
-			fmt.Fprintf(sb, "- [%s] (%s, %s) %s — %s\n", it.ID, it.Category, it.Severity, it.Loc(), it.Title)
+			fmt.Fprintf(sb, "- [%s] (%s, %s) %s — %s\n", it.ID, it.Category, it.SeverityNow(), it.Loc(), it.Title)
 			if detail && it.VerdictDetail != "" {
 				fmt.Fprintf(sb, "  - %s\n", strings.Join(strings.Fields(it.VerdictDetail), " "))
 			}
@@ -509,7 +509,7 @@ func renderLeftOpen(sb *strings.Builder, sum *model.RunSummary) {
 	}
 	if left := sum.NotFixedBelowFloor(); len(left) > 0 {
 		fmt.Fprintf(sb, "## Not fixed: below %s (%d)\n\n", sum.FixAt, len(left))
-		fmt.Fprintf(sb, "`loop.fix_at: %s` kept these from the coder after round 1.\n\n", sum.FixAt)
+		fmt.Fprintf(sb, "Still open, and less severe than `loop.fix_at: %s`. After round 1 the coder is not given such issues, and they do not keep the loop going.\n\n", sum.FixAt)
 		list(left, false)
 	}
 }

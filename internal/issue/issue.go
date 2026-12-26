@@ -484,6 +484,7 @@ func (l *Ledger) attach(idx, round int, obs *model.Finding) {
 	// ones to scope the corroboration claim.
 	obs.Round = round
 	firstOfRound := round > it.LastRound
+	noteSeveritySinceFix(it, obs.Severity, firstOfRound)
 	// The round's worst reading so far, taken BEFORE this observation joins it.
 	roundWorst := worstSeverityIn(it.Observations, round)
 	it.Observations = append(it.Observations, *obs)
@@ -546,6 +547,19 @@ func adopt(it *model.Issue, obs *model.Finding) {
 	}
 	if obs.Category != "" {
 		it.Category = obs.Category
+	}
+}
+
+// noteSeveritySinceFix restarts the severity reading of an issue that comes back after
+// a fix: what the reviewers see now is what the fix left, not what it was handed. Only
+// a fix restarts it. An issue nobody has worked on keeps its worst reading, or one
+// milder reviewer could put it below loop.fix_at.
+func noteSeveritySinceFix(it *model.Issue, severity string, firstOfRound bool) {
+	switch {
+	case firstOfRound && it.Status == model.VerdictFixed:
+		it.SeveritySinceFix = severity
+	case it.SeveritySinceFix != "" && model.WorseSeverity(severity, it.SeveritySinceFix):
+		it.SeveritySinceFix = severity
 	}
 }
 

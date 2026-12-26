@@ -1,6 +1,7 @@
 package orchestrator
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -60,6 +61,17 @@ func (f *fixture) summaryMD() string {
 	return string(b)
 }
 
+// mdSection is the body of one section of the summary, up to the next heading.
+func mdSection(t *testing.T, md, heading string) string {
+	t.Helper()
+	_, body, ok := strings.Cut(md, heading+"\n")
+	if !ok {
+		t.Fatalf("the summary has no %q:\n%s", heading, md)
+	}
+	body, _, _ = strings.Cut(body, "\n## ")
+	return body
+}
+
 func issueStatus(t *testing.T, rec model.RoundRecord, id string) string {
 	t.Helper()
 	for _, it := range rec.Issues {
@@ -94,10 +106,17 @@ func TestARoundWithOnlyMediumFindingsEndsTheLoopUnderAFloor(t *testing.T) {
 		t.Errorf("the medium of round 1 is %s, want fixed: round 1 ignores the floor", got)
 	}
 	md := f.summaryMD()
-	for _, want := range []string{"## Not fixed: below high (2)", "beta", "gamma", "1 medium, 1 low, below loop.fix_at (high)"} {
-		if !strings.Contains(md, want) {
-			t.Errorf("the summary lacks %q:\n%s", want, md)
+	if !strings.Contains(md, "1 medium, 1 low, below loop.fix_at (high)") {
+		t.Errorf("the table does not count what was left:\n%s", md)
+	}
+	section := mdSection(t, md, "## Not fixed: below high (2)")
+	for _, want := range []string{"[i2] (bug, medium)", "beta", "[i3] (bug, low)", "gamma"} {
+		if !strings.Contains(section, want) {
+			t.Errorf("the section lacks %q:\n%s", want, section)
 		}
+	}
+	if strings.Contains(section, "alpha") {
+		t.Errorf("a fixed issue is listed as not fixed:\n%s", section)
 	}
 	if !strings.Contains(logs(), "2 issue(s) below loop.fix_at (high) were not fixed") {
 		t.Errorf("the log does not say what was left:\n%s", logs())
@@ -231,11 +250,30 @@ func TestAHighFindingThatNeedsNewAPIStaysOpenAndIsListed(t *testing.T) {
 			if len(open) != 1 || open[0].ID != "i1" || open[0].VerdictDetail != why {
 				t.Errorf("open decisions = %+v, want i1 with the coder's words", open)
 			}
-			md := f.summaryMD()
-			for _, want := range []string{"## Needs your decision (1)", why, "1 for you to decide"} {
-				if !strings.Contains(md, want) {
-					t.Errorf("the summary lacks %q:\n%s", want, md)
+			// Each session reports itself, not the round so far.
+			var sessions []string
+			for _, ev := range f.journal() {
+				if ev.Type == model.EvFixFinished {
+					var s model.JournalFixFinished
+					payload(t, []model.JournalEvent{ev}, model.EvFixFinished, &s)
+					sessions = append(sessions, fmt.Sprintf("%d issue: %d fixed, %d rejected, %d undecided", s.Issues, s.Fixed, s.Rejected, s.Undecided))
 				}
+			}
+			if want := []string{"1 issue: 0 fixed, 0 rejected, 1 undecided", "1 issue: 1 fixed, 0 rejected, 0 undecided"}; !slices.Equal(sessions, want) {
+				t.Errorf("journaled sessions = %q, want %q", sessions, want)
+			}
+			md := f.summaryMD()
+			if !strings.Contains(md, "1 for you to decide") {
+				t.Errorf("the table does not count the decision:\n%s", md)
+			}
+			section := mdSection(t, md, "## Needs your decision (1)")
+			for _, want := range []string{"[i1] (bug, high)", "unbounded read", why} {
+				if !strings.Contains(section, want) {
+					t.Errorf("the decision's section lacks %q:\n%s", want, section)
+				}
+			}
+			if strings.Contains(section, "alpha") {
+				t.Errorf("a fixed issue is listed as waiting for a decision:\n%s", section)
 			}
 			if !strings.Contains(logs(), "needs your decision: i1 (high)") {
 				t.Errorf("the log does not name the decision:\n%s", logs())
@@ -292,6 +330,9 @@ func TestOnlyADecisionAtTheFloorKeepsTheRunFromEndingClean(t *testing.T) {
 		{"", "low", model.TermConverged, model.TermNeedsDecision},
 		{"high", "high", model.TermConverged, model.TermNeedsDecision},
 		{"high", "medium", model.TermConverged, model.TermConverged},
+		{"critical", "high", model.TermConverged, model.TermNeedsDecision},
+		{"critical", "medium", model.TermConverged, model.TermConverged},
+		{"low", "medium", model.TermConverged, model.TermNeedsDecision},
 		{"high", "critical", model.TermAllRejected, model.TermNeedsDecision},
 		{"high", "high", model.TermMaxIterations, model.TermMaxIterations},
 	} {
@@ -324,13 +365,220 @@ func TestWithoutATaskTheCoderCannotAskForADecision(t *testing.T) {
 }
 
 func TestAFixRunWithATaskNeedsACoderPromptThatShowsIt(t *testing.T) {
-	f := newFixture(t, config.Loop{MaxIterations: 1, CleanRoundsToStop: 1})
+	for name, task := range map[string]string{
+		"never":                 "",
+		"only without findings": "{{if not .Findings}}{{.Task}}{{end}}",
+		"not in the correction": "{{if not .Verification}}{{.Task}}{{end}}",
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, config.Loop{MaxIterations: 1, CleanRoundsToStop: 1})
+			f.withTask()
+			if err := os.WriteFile(f.cfg.Roles.Coder.Prompt, []byte(task+"{{.Findings}}\n{{.OutputContract}}"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := New(&config.Loaded{Config: f.cfg}, t.Logf)
+			if err == nil || !strings.Contains(err.Error(), "roles.coder.prompt") {
+				t.Fatalf("err = %v, want a refusal naming the coder prompt", err)
+			}
+		})
+	}
+}
+
+// What the startup check cannot foresee is caught before the coder is started.
+func TestACoderIsNotStartedWithoutTheTask(t *testing.T) {
+	f := newFixture(t, config.Loop{MaxIterations: 3, CleanRoundsToStop: 1})
 	f.withTask()
-	if err := os.WriteFile(f.cfg.Roles.Coder.Prompt, []byte("{{.Findings}}\n{{.OutputContract}}"), 0o600); err != nil {
+	if err := os.WriteFile(f.cfg.Roles.Coder.Prompt, []byte("{{if lt .Round 2}}{{.Task}}{{end}}{{.Findings}}\n{{.OutputContract}}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := New(&config.Loaded{Config: f.cfg}, t.Logf)
-	if err == nil || !strings.Contains(err.Error(), "roles.coder.prompt") {
-		t.Fatalf("err = %v, want a refusal naming the coder prompt", err)
+	f.respond(1, reports("high alpha"))
+	f.editRepoOn(2)
+	f.respond(2, answers("i1", "fixed", "done"))
+	f.respond(3, reports("high beta"))
+	_, err := f.orchestrator().Run(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "left the task out") {
+		t.Fatalf("Run() = %v, want a refusal", err)
+	}
+	if n := f.invocations(); n != 3 {
+		t.Errorf("%d invocation(s), want 3: the second coder session must not start", n)
+	}
+}
+
+// The coder can find out only in the correction that passing the gate takes more than
+// the task asks for. Its answer then replaces the fix it reported first, whether it put
+// the tree back or left its edits there.
+func TestACorrectionCanLeaveTheIssueForADecision(t *testing.T) {
+	for name, tc := range map[string]struct {
+		side    string
+		stashed bool
+	}{
+		"edits left":     {"", true},
+		"edits reverted": {"git checkout -- . && rm -f broken.txt", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, config.Loop{MaxIterations: 3, CleanRoundsToStop: 1})
+			f.withTask()
+			f.verifyGate(config.VerifyMustPass, "broken.txt")
+			before := f.commitCount()
+			f.respond(1, reports("high alpha"))
+			f.breakBuildOn(2, "broken.txt")
+			f.respond(2, answers("i1", "fixed", "done"))
+			testfixture.WriteSide(t, f.respDir, 3, fmt.Sprintf("#!/bin/sh\ncd '%s'\n%s\n", f.repo, tc.side))
+			f.respond(3, answers("i1", "needs_decision", "needs a new option"))
+			f.respond(4, reports())
+			o, logs := f.capturingOrchestrator()
+			sum, err := o.Run(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if sum.Termination != model.TermNeedsDecision {
+				t.Errorf("termination = %s, want needs-decision", sum.Termination)
+			}
+			if r := sum.Rounds[0]; r.Fixed != 0 || r.Undecided != 1 {
+				t.Errorf("round 1: fixed %d, undecided %d; want 0, 1", r.Fixed, r.Undecided)
+			}
+			if open := sum.OpenDecisions(); len(open) != 1 || open[0].VerdictDetail != "needs a new option" {
+				t.Errorf("open decisions = %+v, want i1 with the correction's words", open)
+			}
+			if got := f.commitCount(); got != before {
+				t.Errorf("%d commit(s), had %d: an undecided fix was committed", got, before)
+			}
+			if got := len(sum.Rounds[0].StashedRejects) == 1; got != tc.stashed {
+				t.Errorf("stashed = %v, want %v", got, tc.stashed)
+			}
+			if !strings.Contains(logs(), "FIX i1  not fixed: it needs your decision") {
+				t.Errorf("the log does not say why nothing was committed:\n%s", logs())
+			}
+		})
+	}
+}
+
+// Below the floor a decision does not hold the run up, and it is not a rejection
+// either: the next round says whether the work is clean.
+func TestARoundOfOnlyDecisionsBelowTheFloorGoesOn(t *testing.T) {
+	for name, second := range map[string]string{
+		"reported again": reports("medium alpha"),
+		"not reported":   reports(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, config.Loop{MaxIterations: 5, CleanRoundsToStop: 1, FixAt: "high"})
+			f.withTask()
+			f.respond(1, reports("medium alpha"))
+			f.respond(2, answers("i1", "needs_decision", "needs a new flag"))
+			f.respond(3, second)
+			sum, err := f.orchestrator().Run(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n := f.invocations(); n != 3 || sum.Termination != model.TermConverged {
+				t.Errorf("%d invocation(s), %s; want 3 and converged", n, sum.Termination)
+			}
+			if s := mdSection(t, f.summaryMD(), "## Needs your decision (1)"); !strings.Contains(s, "needs a new flag") {
+				t.Errorf("the decision is not listed:\n%s", s)
+			}
+		})
+	}
+}
+
+// What counts is how severe the problem is now. After a fix that is the new reading;
+// an issue nobody has fixed keeps its worst one, so a milder reviewer cannot drop it.
+func TestTheFloorReadsTheSeverityTheFixLeft(t *testing.T) {
+	t.Run("fixed, then milder", func(t *testing.T) {
+		f := newFixture(t, config.Loop{MaxIterations: 5, CleanRoundsToStop: 1, FixAt: "high"})
+		f.respond(1, reports("high alpha"))
+		f.editRepoOn(2)
+		f.respond(2, answers("i1", "fixed", "done"))
+		f.respond(3, reports("medium alpha"))
+		sum, err := f.orchestrator().Run(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := f.invocations(); n != 3 || sum.Termination != model.TermConverged {
+			t.Errorf("%d invocation(s), %s; want 3 and converged", n, sum.Termination)
+		}
+		md := f.summaryMD()
+		if s := mdSection(t, md, "## Not fixed: below high (1)"); !strings.Contains(s, "[i1] (bug, medium)") {
+			t.Errorf("not listed as the medium it is now:\n%s", s)
+		}
+		if !strings.Contains(md, "left unresolved: 1 medium") {
+			t.Errorf("the table and the list disagree on the severity:\n%s", md)
+		}
+	})
+	t.Run("never fixed, then milder", func(t *testing.T) {
+		f := newFixture(t, config.Loop{MaxIterations: 5, CleanRoundsToStop: 1, FixAt: "high", MaxFindingsPerRound: 1})
+		f.respond(1, reports("critical alpha", "high beta"))
+		f.editRepoOn(2)
+		f.respond(2, answers("i1", "fixed", "done"))
+		f.respond(3, reports("medium beta"))
+		f.editRepoOn(4)
+		f.respond(4, answers("i2", "fixed", "done"))
+		f.respond(5, reports())
+		sum, err := f.orchestrator().Run(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := f.invocations(); n != 5 || sum.Termination != model.TermConverged {
+			t.Errorf("%d invocation(s), %s; want 5 and converged", n, sum.Termination)
+		}
+	})
+}
+
+// The floor runs before the cap. A medium the cap deferred in round 1 outranks a fresh
+// high by its age, and would take the only slot just to be withheld.
+func TestAWithheldIssueTakesNoSlotFromTheCap(t *testing.T) {
+	f := newFixture(t, config.Loop{MaxIterations: 5, CleanRoundsToStop: 1, FixAt: "high", MaxFindingsPerRound: 1})
+	f.respond(1, reports("high alpha", "medium beta"))
+	f.editRepoOn(2)
+	f.respond(2, answers("i1", "fixed", "done"))
+	f.respond(3, reports("medium beta", "high gamma"))
+	f.editRepoOn(4)
+	f.respond(4, answers("i3", "fixed", "done"))
+	f.respond(5, reports())
+	sum, err := f.orchestrator().Run(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := issueStatus(t, sum.Rounds[0], "i2"); got != model.VerdictDeferred {
+		t.Fatalf("the medium of round 1 is %s, want deferred by the cap", got)
+	}
+	if beta, gamma := issueStatus(t, sum.Rounds[1], "i2"), issueStatus(t, sum.Rounds[1], "i3"); beta != model.VerdictBelowFloor || gamma != model.VerdictFixed {
+		t.Errorf("round 2: the medium is %s and the high is %s, want below_floor and fixed", beta, gamma)
+	}
+}
+
+// A stop while the open issues are being logged comes before the squash, so the run
+// must not say it finished.
+func TestAStopWhileReportingOpenIssuesIsAnInterruption(t *testing.T) {
+	f := newFixture(t, config.Loop{MaxIterations: 5, CleanRoundsToStop: 1, FixAt: "high", CommitPolicy: config.CommitPerRun})
+	f.respond(1, reports("medium alpha"))
+	f.editRepoOn(2)
+	f.respond(2, answers("i1", "fixed", "done"))
+	f.respond(3, reports("medium beta"))
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	o, err := New(&config.Loaded{Config: f.cfg, Source: config.Source{Config: "test.yaml"}}, func(format string, _ ...any) {
+		if strings.Contains(format, "were not fixed; the summary lists them") {
+			cancel()
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum, err := o.Run(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.Termination != model.TermInterrupted || sum.LoopTermination != model.TermConverged {
+		t.Errorf("termination = %s after %s, want interrupted after converged", sum.Termination, sum.LoopTermination)
+	}
+}
+
+// The log and the commit message mask a secret even where making the text safe for a
+// forge would have broken it up.
+func TestFlattenFieldMasksASecretBeforeBreakingReferences(t *testing.T) {
+	secret := "abc#12345678"
+	got := flattenField("the config has password=" + secret + ", see #12")
+	if strings.Contains(got, "12345678") || !strings.Contains(got, "# 12") {
+		t.Errorf("flattenField() = %q, want the secret masked and the reference still broken", got)
 	}
 }

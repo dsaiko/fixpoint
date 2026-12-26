@@ -356,11 +356,11 @@ func checkTaskIsUsed(cfg *config.Config, templates map[string]*template.Template
 		}
 	}
 	if cfg.Target.Task != "" && !cfg.Loop.ReviewOnly && !cfg.IsImplement() {
-		text, err := prompt.Render(templates[cfg.Roles.Coder.Prompt], prompt.FixData{Task: probe})
+		shown, err := coderIsShown(templates[cfg.Roles.Coder.Prompt], probe)
 		if err != nil {
 			return err
 		}
-		if !strings.Contains(text, probe) {
+		if !shown {
 			return fmt.Errorf("target.task is set but roles.coder.prompt (%s) does not use {{.Task}}, so the coder would not know what the change was asked to do -- add the placeholder, or drop the key", config.LensName(cfg.Roles.Coder.Prompt))
 		}
 		used = true
@@ -369,6 +369,24 @@ func checkTaskIsUsed(cfg *config.Config, templates map[string]*template.Template
 		return errors.New("target.task is set but no lens in roles.review.prompts uses {{.Task}}, so nothing would check it -- add review-acceptance, or drop the key")
 	}
 	return nil
+}
+
+// coderIsShown reports whether a coder prompt shows the task in both sessions it is
+// rendered for: a fix, and the correction after a failed check.
+func coderIsShown(tmpl *template.Template, task string) (bool, error) {
+	for _, d := range []prompt.FixData{
+		{Round: 1, Findings: "a finding", Task: task},
+		{Round: 1, Findings: "a finding", Task: task, Verification: "a failed check"},
+	} {
+		text, err := prompt.Render(tmpl, d)
+		if err != nil {
+			return false, err
+		}
+		if !strings.Contains(text, task) {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // loadCreateTemplates parses the editor and create-phase prompts, eagerly like
@@ -995,7 +1013,12 @@ func (o *Orchestrator) finishRun(ctx context.Context, sum *model.RunSummary, run
 	settleDecisions(sum)
 	o.reportLeftOpen(sum)
 	if ctx.Err() != nil {
-		return nil //nolint:nilerr // interruption is a normal termination, not a run failure
+		// A stop that lands here skips the squash below, so "converged" must not stand. A
+		// review-only run has nothing left to skip, and keeps the outcome it reached.
+		if !o.cfg.Loop.ReviewOnly {
+			markInterrupted(sum)
+		}
+		return nil // interruption is a normal termination, not a run failure
 	}
 	o.reportUnverifiedChecks()
 	return o.squashRun(ctx, sum, runBase)
@@ -1009,11 +1032,8 @@ func settleDecisions(sum *model.RunSummary) {
 	if sum.Termination != model.TermConverged && sum.Termination != model.TermAllRejected {
 		return
 	}
-	for _, it := range sum.OpenDecisions() {
-		if sum.DecisionBlocks(it) {
-			sum.Termination = model.TermNeedsDecision
-			return
-		}
+	if sum.WaitsForDecision() {
+		sum.Termination = model.TermNeedsDecision
 	}
 }
 
@@ -1022,7 +1042,7 @@ func settleDecisions(sum *model.RunSummary) {
 // waiting for it.
 func (o *Orchestrator) reportLeftOpen(sum *model.RunSummary) {
 	for _, it := range sum.OpenDecisions() {
-		o.logf("needs your decision: %s (%s) %s %s: %s", it.ID, it.Severity, it.Loc(), flattenField(it.Title), flattenField(it.VerdictDetail))
+		o.logf("needs your decision: %s (%s) %s %s: %s", it.ID, it.SeverityNow(), it.Loc(), flattenField(it.Title), flattenField(it.VerdictDetail))
 	}
 	if left := sum.NotFixedBelowFloor(); len(left) > 0 {
 		o.logf("%d issue(s) below loop.fix_at (%s) were not fixed; the summary lists them", len(left), sum.FixAt)
@@ -1220,7 +1240,7 @@ func (o *Orchestrator) runFixSessions(ctx context.Context, rec *model.RoundRecor
 					return false, committed, err
 				}
 			}
-			o.closeUnfixed(rec, it.ID)
+			o.closeFix(rec, it.ID, false)
 			continue
 		}
 		if clean {
@@ -1236,7 +1256,7 @@ func (o *Orchestrator) runFixSessions(ctx context.Context, rec *model.RoundRecor
 			committed++
 		}
 		o.answerConversations(ctx, it, did, replies)
-		o.closeFix(it.ID, did)
+		o.closeFix(rec, it.ID, did)
 	}
 	return false, committed, nil
 }
@@ -1244,22 +1264,18 @@ func (o *Orchestrator) runFixSessions(ctx context.Context, rec *model.RoundRecor
 // closeFix ends a fix block with what became of the issue. Its own function so
 // the outcome is stated in one place -- and so runFixSessions, which is already at
 // the complexity limit, does not grow a branch for a log line.
-func (o *Orchestrator) closeFix(issueID string, committed bool) {
-	if committed {
+func (o *Orchestrator) closeFix(rec *model.RoundRecord, issueID string, committed bool) {
+	verdict := issueVerdict(rec, issueID)
+	switch {
+	case committed:
 		o.endPhasef("FIX %s  committed", issueID)
-		return
-	}
-	o.endPhasef("FIX %s  not committed; the finding stays open", issueID)
-}
-
-// closeUnfixed is closeFix for a session that reported no fix: it says whether the
-// coder thought the finding was wrong or left it to a person.
-func (o *Orchestrator) closeUnfixed(rec *model.RoundRecord, issueID string) {
-	if issueVerdict(rec, issueID) == model.VerdictNeedsDecision {
+	case verdict == model.VerdictNeedsDecision:
 		o.endPhasef("FIX %s  not fixed: it needs your decision", issueID)
-		return
+	case verdict == model.VerdictRejected:
+		o.endPhasef("FIX %s  rejected by the coder", issueID)
+	default:
+		o.endPhasef("FIX %s  not committed; the finding stays open", issueID)
 	}
-	o.endPhasef("FIX %s  rejected by the coder", issueID)
 }
 
 // answerConversations posts this session's replies, but only once its fix is
@@ -1363,7 +1379,11 @@ func flattenField(s string) string {
 	// forge.BreakReferences is shared with the review body: a commit message and a
 	// review comment are both read by a forge's closing-keyword grammar, so the rule
 	// has one definition rather than two that can drift.
-	return forge.BreakReferences(agent.EscapeTerminal(strings.Join(strings.Fields(s), " ")))
+	//
+	// Redacted before anything else, although every caller's text is redacted again on
+	// its way out: BreakReferences puts a space into "#1", and a secret with a space in
+	// it no longer matches the pattern that would have masked it.
+	return forge.BreakReferences(agent.EscapeTerminal(strings.Join(strings.Fields(agent.RedactSecrets(s)), " ")))
 }
 
 // verifyAndCommitFix puts ONE fix through the gate and commits it. Same contract as
@@ -1375,6 +1395,7 @@ func (o *Orchestrator) verifyAndCommitFix(ctx context.Context, rec *model.RoundR
 	} else if blocked {
 		return false, o.rejectUnverifiedRound(ctx, rec)
 	}
+	undecided := issueVerdict(rec, it.ID) == model.VerdictNeedsDecision
 	// A correction attempt can revert the edits entirely, leaving a clean tree after
 	// verification passed. The verdict is already recorded, so put the issue back
 	// rather than let the summary claim a fix no commit contains.
@@ -1388,6 +1409,14 @@ func (o *Orchestrator) verifyAndCommitFix(ctx context.Context, rec *model.RoundR
 			return false, o.reconcileInterrupt(rec.Round, cerr) //nolint:contextcheck // deliberate fresh context: ctx is already canceled
 		}
 		return false, cerr
+	}
+	if undecided {
+		// The correction found that passing the gate takes more than the task asks for.
+		// The edits are the first attempt's and never passed it, so they are set aside.
+		if clean {
+			return false, nil
+		}
+		return false, o.reconcileUnfixedSession(ctx, rec, it)
 	}
 	if clean {
 		o.reopenFixedIssue(rec, it.ID)
@@ -2922,7 +2951,7 @@ func (o *Orchestrator) holdBelowFloor(rec *model.RoundRecord) {
 	var held []string
 	for i := range rec.Issues {
 		it := rec.Issues[i]
-		if coderWork(it) && model.WorseSeverity(floor, it.Severity) {
+		if coderWork(it) && model.WorseSeverity(floor, it.SeverityNow()) {
 			o.setIssueVerdict(rec, i, model.VerdictBelowFloor, detail)
 			held = append(held, it.ID)
 		}
@@ -2939,7 +2968,7 @@ func (o *Orchestrator) holdBelowFloor(rec *model.RoundRecord) {
 // been decided about it.
 func anyAtOrAbove(issues []model.Issue, floor string) bool {
 	for _, it := range issues {
-		if model.SeverityRank(it.Severity) <= model.SeverityRank(floor) {
+		if !model.WorseSeverity(floor, it.SeverityNow()) {
 			return true
 		}
 	}
@@ -3382,6 +3411,13 @@ func (o *Orchestrator) finalizeRound(rec *model.RoundRecord, round int, sum *mod
 	// their turn.
 	if deferred := deferredFindings(rec); deferred > 0 {
 		o.logf("round %d: coder rejected all active findings but %d deferred remain; continuing", round, deferred)
+		return false, nil
+	}
+	// A round the coder left to a person rejected nothing, so "all-rejected" would be
+	// false. When what is left holds the run up, settleDecisions names it; when it is
+	// below the floor, the next round decides whether the work is clean.
+	if rec.Undecided > 0 && !sum.WaitsForDecision() {
+		o.logf("round %d: nothing committed; %d issue(s) wait for your decision, all below loop.fix_at (%s); continuing", round, rec.Undecided, o.cfg.Loop.FixAt)
 		return false, nil
 	}
 	sum.Termination = model.TermAllRejected
@@ -4388,7 +4424,7 @@ func (o *Orchestrator) fix(ctx context.Context, rec *model.RoundRecord, history 
 		Conversations:  o.conversations(),
 		OutputContract: prompt.FixContractFor(o.task != ""),
 	}
-	text, err := prompt.Render(o.templates[coder.Prompt], d)
+	text, err := o.renderFix(d)
 	if err != nil {
 		return false, nil, err
 	}
@@ -4415,6 +4451,8 @@ func (o *Orchestrator) fix(ctx context.Context, rec *model.RoundRecord, history 
 	if runErr == nil {
 		runErr = o.unansweredCommission(active, out.Results, out.Replies)
 	}
+	// The record counts the round; the journal reports this session.
+	fixed, rejected, undecided := rec.Fixed, rec.Rejected, rec.Undecided
 	if runErr == nil {
 		runErr = o.applyVerdicts(rec, out.Results, active)
 	}
@@ -4445,9 +4483,9 @@ func (o *Orchestrator) fix(ctx context.Context, rec *model.RoundRecord, history 
 	fixEv := model.JournalFixFinished{
 		Agent:     coder.Agent,
 		Issues:    len(active),
-		Fixed:     rec.Fixed,
-		Rejected:  rec.Rejected,
-		Undecided: rec.Undecided,
+		Fixed:     rec.Fixed - fixed,
+		Rejected:  rec.Rejected - rejected,
+		Undecided: rec.Undecided - undecided,
 	}
 	if runErr != nil {
 		fixEv.Error = runErr.Error()
@@ -4985,6 +5023,9 @@ func (o *Orchestrator) verifyRound(ctx context.Context, rec *model.RoundRecord, 
 	if err := o.fixVerification(ctx, rec, blocking, fixed); err != nil {
 		return false, err
 	}
+	if issueVerdict(rec, fixed.ID) == model.VerdictNeedsDecision {
+		return false, nil // nothing will be committed, so there is nothing to check again
+	}
 	blocking, err = o.verifyPass(ctx, rec, fixed.ID, model.VerifyAttemptCorrection)
 	return len(blocking) > 0, err
 }
@@ -5162,7 +5203,7 @@ func (o *Orchestrator) fixVerification(ctx context.Context, rec *model.RoundReco
 		Task:           prompt.FormatTask(o.cfg.Target.Task, o.task),
 		OutputContract: prompt.FixContractFor(o.task != ""),
 	}
-	text, err := prompt.Render(o.templates[coder.Prompt], d)
+	text, err := o.renderFix(d)
 	if err != nil {
 		return fmt.Errorf("render coder prompt for the verification correction: %w", err)
 	}
@@ -5198,12 +5239,53 @@ func (o *Orchestrator) fixVerification(ctx context.Context, rec *model.RoundReco
 	// A failed or unparseable correction attempt is not fatal here: the caller
 	// re-verifies regardless, and the gate -- not the coder's self-report -- decides
 	// whether the round proceeds.
-	if res.Err != nil {
+	switch {
+	case res.Err != nil:
 		o.logf("round %d: verification-correction attempt failed: %v", rec.Round, res.Err)
-	} else if parseErr != nil {
+	case parseErr != nil:
 		o.logf("round %d: verification-correction output was unparseable: %v", rec.Round, parseErr)
+	default:
+		o.takeCorrectionDecision(rec, fixed.ID, out.Results)
 	}
 	return o.reclaimCoderCommits(ctx, rec.Round, lens, mark)
+}
+
+// renderFix renders the coder's prompt and refuses one that lost the task on the way:
+// a template can use {{.Task}} and still leave it out of this session, and the contract
+// would then offer a verdict about a task the coder was never shown. checkTaskIsUsed
+// catches the likely cases before the run starts.
+func (o *Orchestrator) renderFix(d prompt.FixData) (string, error) {
+	name := o.cfg.Roles.Coder.Prompt
+	text, err := prompt.Render(o.templates[name], d)
+	if err != nil {
+		return "", err
+	}
+	if d.Task != "" && !strings.Contains(text, d.Task) {
+		return "", fmt.Errorf("roles.coder.prompt (%s) left the task out of this session -- use {{.Task}} unconditionally, or under {{if .Task}} only", config.LensName(name))
+	}
+	return text, nil
+}
+
+// takeCorrectionDecision records a needs_decision that a correction session gave for the
+// issue it was correcting. It replaces the fix reported before the gate ran, which is
+// then not committed: the coder has found out that finishing it would take something
+// the task does not ask for. Every other answer of a correction session stays a
+// self-report, and the gate decides.
+func (o *Orchestrator) takeCorrectionDecision(rec *model.RoundRecord, id string, results []model.FixResult) {
+	if o.task == "" {
+		return
+	}
+	for _, r := range results {
+		if r.ID != id || r.Verdict != model.VerdictNeedsDecision || !o.reopenFixedIssue(rec, id) {
+			continue
+		}
+		for i := range rec.Issues {
+			if rec.Issues[i].ID == id {
+				o.setIssueVerdict(rec, i, r.Verdict, r.Detail)
+				rec.Undecided++
+			}
+		}
+	}
 }
 
 // decideVerdict computes a review run's conclusion and records it on the summary.

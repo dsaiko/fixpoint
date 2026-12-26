@@ -198,6 +198,10 @@ func (st *runStats) absorbIssues(r model.RoundRecord, corroborated map[string]bo
 			st.finalVerdict[it.ID] = v
 		}
 		st.finalSeverity[it.ID] = it.Severity
+		if it.Status == model.VerdictBelowFloor {
+			// The severity it was withheld at, so this table and the "not fixed" row agree.
+			st.finalSeverity[it.ID] = it.SeverityNow()
+		}
 		if len(it.Agents()) > 1 {
 			corroborated[it.ID] = true
 		}
@@ -643,12 +647,12 @@ func leftOpenRows(sum *model.RunSummary) [][2]string {
 		if i == 0 {
 			label = "decide"
 		}
-		out = append(out, [2]string{label, agent.EscapeTerminal(firstLine(fmt.Sprintf("%s (%s) %s — %s", it.ID, it.Severity, it.Loc(), it.Title)))})
+		out = append(out, [2]string{label, agent.EscapeTerminal(firstLine(fmt.Sprintf("%s (%s) %s — %s", it.ID, it.SeverityNow(), it.Loc(), it.Title)))})
 	}
 	if left := sum.NotFixedBelowFloor(); len(left) > 0 {
 		counts := map[string]int{}
 		for _, it := range left {
-			counts[it.Severity]++
+			counts[it.SeverityNow()]++
 		}
 		out = append(out, [2]string{"not fixed", agent.EscapeTerminal(fmt.Sprintf(
 			"%s, below loop.fix_at (%s); listed in the summary", severityMix(counts), sum.FixAt))})

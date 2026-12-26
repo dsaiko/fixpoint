@@ -201,9 +201,9 @@ verify_finished    one gate run: attempt (initial|correction|salvage), per-check
                    results, and which failures actually block under the policy
 round_committed    sha, and whether it was salvaged partial work
 round_discarded    reason (verify_failed | salvage_verify_failed | interrupted |
-                   commit_failed | rejected_with_edits |
-                   undecided_with_edits) and whether the work was
-                   stashed
+                   commit_failed) and whether the work was stashed
+session_discarded  the same for one coder session, and the round went on: the issue
+                   id, and reason (rejected_with_edits | undecided_with_edits)
 round_clean        the convergence streak, and whether reviewer errors reset it
 run_finished       termination, rounds, error
 ```

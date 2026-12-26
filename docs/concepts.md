@@ -294,9 +294,9 @@ default. With `fix_at: high`:
 - **Everything below the floor that was not fixed is listed** in the run summary
   under "Not fixed", and counted in the table the run prints at the end.
 
-The severity of an issue is the worst one any reviewer gave it during the run. An
-issue that was `high` once stays at or above the floor when a later round calls it
-`medium`.
+The floor looks at how severe an issue is now. A `high` that comes back as `medium`
+after a fix counts as `medium`. An issue the coder has not fixed yet keeps the worst
+severity it ever got, so one milder reviewer cannot push it below the floor.
 
 The floor cannot stop a loop that keeps finding `high` issues. If they come from fixes
 that grow past what you asked for, give the run a task:
@@ -312,8 +312,8 @@ that. It answers `needs_decision` and says what has to be decided.
 This is not a rejection. The issue stays open, no later round hands it to the coder
 again, and the summary lists it under "Needs your decision". A run that would have
 ended as `converged` or `all-rejected` ends as **`needs-decision`** instead, with exit
-code `6`. When `loop.fix_at` is set, only a decision at or above that severity does
-this; the ones below are listed and do not change how the run ends.
+code `6`. When `loop.fix_at` is set, a decision below that severity is listed and does
+not change how the run ends, unless it is `high` or `critical`: those always do.
 
 To act on one, either add the point to the task and run again, or leave the code as it
 is. Without a task, none of this applies: the prompt and the possible answers are the
