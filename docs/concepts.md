@@ -292,7 +292,13 @@ default. With `fix_at: high`:
   that reports none of those counts as clean. This includes the closing round, so a
   `medium` gap in test coverage found there is listed and not fixed.
 - **Everything below the floor that was not fixed is listed** in the run summary
-  under "Not fixed", and counted in the table the run prints at the end.
+  under "Not fixed", and counted in the table the run prints at the end. The list says
+  what was open when it was last reported. Nobody checks it again, so a later fix may
+  have resolved some of it.
+- **An issue at or above the floor that nobody settled is listed** under "Never
+  settled": the per-round cap held it back, or its fix did not land, and no later round
+  reported it. It does not change how the run ends, so read that list before you trust a
+  `converged`.
 
 The floor looks at how severe an issue is now. A `high` that comes back as `medium`
 after a fix counts as `medium`. An issue the coder has not fixed yet keeps the worst
@@ -306,14 +312,18 @@ that grow past what you asked for, give the run a task:
 With `target.task` set, the coder of a fix run sees the task too (see
 [Reviewing against a task](../config/README.md#reviewing-against-a-task)). Some
 findings are right, but resolving them would need new public API, support for another
-platform, or a limit on input that the task never mentioned. The coder does not build
-that. It answers `needs_decision` and says what has to be decided.
+platform, or a limit on input that is legitimate today, and the task never mentioned
+any of it. The coder does not build that. It answers `needs_decision` and says what has
+to be decided. Refusing malicious or malformed input that causes the defect is not such
+a limit but a normal fix.
 
-This is not a rejection. The issue stays open, no later round hands it to the coder
+`needs_decision` is not a rejection. The issue stays open, no later round hands it to the coder
 again, and the summary lists it under "Needs your decision". A run that would have
 ended as `converged` or `all-rejected` ends as **`needs-decision`** instead, with exit
 code `6`. When `loop.fix_at` is set, a decision below that severity is listed and does
-not change how the run ends, unless it is `high` or `critical`: those always do.
+not change how the run ends, unless it is `high` or `critical`: those always do. It does
+not hide a rejection either: a run that ends as `all-rejected` without it ends that way
+with it.
 
 To act on one, either add the point to the task and run again, or leave the code as it
 is. Without a task, none of this applies: the prompt and the possible answers are the

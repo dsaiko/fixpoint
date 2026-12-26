@@ -53,14 +53,17 @@ resolving them would mean building something the task does not ask for:
 
 - new or changed **public API** — an exported name, an option, a flag, a config key;
 - support for **another platform** or environment;
-- a **limit on input** — a maximum size, a rejected value, a new validation rule.
+- a **limit on input** that is legitimate today — a maximum size, a rejected value,
+  a new validation rule.
 
 Do not build it. Change nothing for that finding and answer `needs_decision`: say
 what would have to be added and what has to be decided. This holds at every
 severity, and it is not "out of scope → reject". Reject a finding when it is
 wrong; this one is right, so it stays open until a person decides.
 
-If the defect can be fixed without any of these, fix it. Tedious or large is not a
+If the defect can be fixed without any of these, fix it. Rejecting malicious or
+malformed input that causes the defect is a normal fix, not such a limit: a path that
+leaves its directory, a value that injects a command or a query. Tedious or large is not a
 reason to ask for a decision.
 
 {{end}}## Quality gate

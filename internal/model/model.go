@@ -702,6 +702,16 @@ func (i Issue) SeverityNow() string {
 	return i.Severity
 }
 
+// SeverityOf is the severity the run's reports show for an issue, in every list alike:
+// the one the floor was compared with when there is a floor, and without one the worst
+// reading, as Issue.Severity records it.
+func (s *RunSummary) SeverityOf(it Issue) string {
+	if s.FixAt == "" {
+		return it.Severity
+	}
+	return it.SeverityNow()
+}
+
 // StatusOrDefault reports the issue's status, defaulting to open.
 func (i Issue) StatusOrDefault() string {
 	if i.Status == "" {
@@ -767,7 +777,17 @@ func (s *RunSummary) WaitsForDecision() bool {
 // NotFixedBelowFloor lists what loop.fix_at left behind: every issue below the floor
 // that nobody fixed or rejected, whether the floor withheld it or it was still open
 // or deferred when the run ended. Open decisions are not repeated here.
-func (s *RunSummary) NotFixedBelowFloor() []Issue {
+func (s *RunSummary) NotFixedBelowFloor() []Issue { return s.unanswered(true) }
+
+// NeverSettled lists the issues at or above loop.fix_at that the run ended without an
+// answer to: the per-round cap held them back, or their fix did not land. A later round
+// that no longer reports one can still end the run as converged, so the reports have to
+// name it. Empty without a floor, where the run's reports are what they always were.
+func (s *RunSummary) NeverSettled() []Issue { return s.unanswered(false) }
+
+// unanswered lists the issues nobody fixed, rejected or left for a person, on one side
+// of loop.fix_at.
+func (s *RunSummary) unanswered(belowFloor bool) []Issue {
 	if s.FixAt == "" || s.ReviewOnly {
 		return nil
 	}
@@ -776,7 +796,7 @@ func (s *RunSummary) NotFixedBelowFloor() []Issue {
 		if it.Status == VerdictFixed || Settled(it.Status) {
 			continue
 		}
-		if WorseSeverity(s.FixAt, it.SeverityNow()) {
+		if WorseSeverity(s.FixAt, it.SeverityNow()) == belowFloor {
 			out = append(out, it)
 		}
 	}

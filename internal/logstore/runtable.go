@@ -163,7 +163,7 @@ func computeRunStats(sum *model.RunSummary) *runStats {
 
 	corroborated := map[string]bool{}
 	for _, r := range sum.Rounds {
-		st.absorbIssues(r, corroborated)
+		st.absorbIssues(sum, r, corroborated)
 		st.absorbAttribution(r, get)
 		st.absorbCosts(r, get)
 		st.absorbVerify(r)
@@ -190,18 +190,14 @@ func computeRunStats(sum *model.RunSummary) *runStats {
 type getFn func(m map[string]*contributor, order *[]string, name string) *contributor
 
 // absorbIssues records each issue's outcome and whether the panel agreed on it.
-func (st *runStats) absorbIssues(r model.RoundRecord, corroborated map[string]bool) {
+func (st *runStats) absorbIssues(sum *model.RunSummary, r model.RoundRecord, corroborated map[string]bool) {
 	for _, it := range r.Issues {
 		// Later rounds overwrite: the last word on an issue is its outcome, so an
 		// issue deferred three times and then fixed counts once, as fixed.
 		if v := it.StatusOrDefault(); v != "" {
 			st.finalVerdict[it.ID] = v
 		}
-		st.finalSeverity[it.ID] = it.Severity
-		if it.Status == model.VerdictBelowFloor {
-			// The severity it was withheld at, so this table and the "not fixed" row agree.
-			st.finalSeverity[it.ID] = it.SeverityNow()
-		}
+		st.finalSeverity[it.ID] = sum.SeverityOf(it)
 		if len(it.Agents()) > 1 {
 			corroborated[it.ID] = true
 		}
@@ -638,21 +634,27 @@ func taskOutcomeLine(tasks []model.TaskOutcome) string {
 }
 
 // leftOpenRows is what the run leaves to a person. Each decision gets its row, because
-// the run is waiting for it; what the floor withheld is counted, and listed in the
+// the run is waiting for it, and so does each issue at or above the floor that nobody
+// settled, because nothing else says so; what the floor withheld is counted, and listed in the
 // summary.
 func leftOpenRows(sum *model.RunSummary) [][2]string {
 	var out [][2]string
-	for i, it := range sum.OpenDecisions() {
-		label := ""
-		if i == 0 {
-			label = "decide"
+	name := func(label string, issues []model.Issue) {
+		for _, it := range issues {
+			// Redacted before it is escaped, although the whole table is redacted again on
+			// its way out: escaping turns the tab in "password:<TAB>value" into characters
+			// the redaction pattern does not match.
+			row := agent.RedactSecrets(fmt.Sprintf("%s (%s) %s — %s", it.ID, sum.SeverityOf(it), it.Loc(), it.Title))
+			out = append(out, [2]string{label, agent.EscapeTerminal(firstLine(row))})
+			label = ""
 		}
-		out = append(out, [2]string{label, agent.EscapeTerminal(firstLine(fmt.Sprintf("%s (%s) %s — %s", it.ID, it.SeverityNow(), it.Loc(), it.Title)))})
 	}
+	name("decide", sum.OpenDecisions())
+	name("never settled", sum.NeverSettled())
 	if left := sum.NotFixedBelowFloor(); len(left) > 0 {
 		counts := map[string]int{}
 		for _, it := range left {
-			counts[it.SeverityNow()]++
+			counts[sum.SeverityOf(it)]++
 		}
 		out = append(out, [2]string{"not fixed", agent.EscapeTerminal(fmt.Sprintf(
 			"%s, below loop.fix_at (%s); listed in the summary", severityMix(counts), sum.FixAt))})

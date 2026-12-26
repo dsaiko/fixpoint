@@ -408,8 +408,9 @@ This change has a task (see above), so one more verdict is available:
     {"id": "<finding id>", "verdict": "needs_decision", "detail": "what the fix would add that the task does not ask for, and what has to be decided"}
 
 Use it when the issue is genuine but resolving it would need new or changed public
-API, support for another platform, or a limit on accepted input, and the task does
-not ask for that. Leave no edits behind for such an issue. It is not a rejection:
+API, support for another platform, or a limit on input that is legitimate today, and
+the task does not ask for that. Rejecting malicious or malformed input that causes the
+defect is a normal fix. Leave no edits behind for such an issue. It is not a rejection:
 the issue stays open and a person decides, so write the detail for that person.`
 
 // FixContractFor is the coder's output contract for a run with or without a task.
@@ -607,7 +608,7 @@ func FormatHistory(rounds []model.RoundRecord) string {
 		sb.WriteString("Findings marked BELOW_FLOOR are real but were left unfixed on purpose -- report one again only if it is more severe than stated.\n")
 	}
 	if hasVerdict(rounds, model.VerdictNeedsDecision) {
-		sb.WriteString("Findings marked NEEDS_DECISION are open and waiting for a person -- do not report them again.\n")
+		sb.WriteString("Findings marked NEEDS_DECISION are open and waiting for a person -- report one again only if it is more severe than stated.\n")
 	}
 	sb.WriteString("Each entry starts with its issue id in brackets. If you report the SAME problem as one of these,\n")
 	sb.WriteString("set \"issue\" to that id -- rewording it or pointing at a moved line would otherwise look like a new issue.\n")
@@ -643,11 +644,11 @@ func FormatHistory(rounds []model.RoundRecord) string {
 	return strings.TrimRight(sb.String(), "\n")
 }
 
-// historyVerdict is a finding's verdict as the history states it. A withheld one carries
-// its severity, because the reader is asked to report it again only if it is worse.
+// historyVerdict is a finding's verdict as the history states it. A withheld one, or
+// one left for a person, carries its severity, because the reader is asked to report it again only if it is worse.
 func historyVerdict(f model.Finding) string {
 	v := strings.ToUpper(f.VerdictOrDefault())
-	if f.Verdict == model.VerdictBelowFloor {
+	if f.Verdict == model.VerdictBelowFloor || f.Verdict == model.VerdictNeedsDecision {
 		v += " (" + Flatten(f.Severity) + ")"
 	}
 	return v

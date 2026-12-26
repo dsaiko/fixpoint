@@ -283,7 +283,7 @@ func New(l *config.Loaded, logf func(string, ...any)) (*Orchestrator, error) {
 			return nil, err
 		}
 	}
-	if err := checkTaskIsUsed(cfg, templates); err != nil {
+	if err := checkTaskIsUsed(l, templates, logf); err != nil {
 		return nil, err
 	}
 	if err := warnTaskUnseen(cfg, templates, logf); err != nil {
@@ -369,10 +369,14 @@ func warnTaskUnseen(cfg *config.Config, templates map[string]*template.Template,
 // coder prompt without it is refused even when a lens has it, because the contract
 // would offer a verdict about a task the coder was never shown.
 //
+// -review-only over such a fix config leaves the coder out, and with it the only
+// reader of the task. The config is still a valid one, so the run only says so.
+//
 // It renders rather than searching the template source, so a mention inside a
 // comment does not count as use.
-func checkTaskIsUsed(cfg *config.Config, templates map[string]*template.Template) error {
+func checkTaskIsUsed(l *config.Loaded, templates map[string]*template.Template, logf func(string, ...any)) error {
 	const probe = "fixpoint-task-probe"
+	cfg := l.Config
 	used := false
 	for _, l := range cfg.Roles.Review.Prompts {
 		text, err := prompt.Render(templates[l.Prompt], prompt.ReviewData{Task: probe})
@@ -387,15 +391,25 @@ func checkTaskIsUsed(cfg *config.Config, templates map[string]*template.Template
 			return fmt.Errorf("roles.review.prompts: %s checks the change against a task, and this config names none -- set target.task, or drop the lens", config.LensName(l.Prompt))
 		}
 	}
-	if cfg.Target.Task != "" && !cfg.Loop.ReviewOnly && !cfg.IsImplement() {
-		shown, err := coderIsShown(templates[cfg.Roles.Coder.Prompt], probe)
+	coder := cfg.Roles.Coder.Prompt
+	// Without the flag, a review-only config has no fix run its coder could belong to.
+	fixes := coder != "" && (!cfg.Loop.ReviewOnly || l.Overrides.ReviewOnly)
+	if cfg.Target.Task != "" && fixes && !cfg.IsImplement() {
+		shown, err := coderIsShown(templates[coder], probe)
 		if err != nil {
 			return err
 		}
-		if !shown {
-			return fmt.Errorf("target.task is set but roles.coder.prompt (%s) does not use {{.Task}}, so the coder would not know what the change was asked to do -- add the placeholder, or drop the key", config.LensName(cfg.Roles.Coder.Prompt))
+		switch {
+		case cfg.Loop.ReviewOnly:
+			if shown && !used {
+				logf("WARNING: nothing in this review checks target.task: only the coder of this config reads it, and -review-only leaves the coder out -- add review-acceptance to roles.review.prompts to check the change against it")
+				used = true
+			}
+		case !shown:
+			return fmt.Errorf("target.task is set but roles.coder.prompt (%s) does not use {{.Task}}, so the coder would not know what the change was asked to do -- add the placeholder, or drop the key", config.LensName(coder))
+		default:
+			used = true
 		}
-		used = true
 	}
 	if cfg.Target.Task != "" && !used {
 		return errors.New("target.task is set but no lens in roles.review.prompts uses {{.Task}}, so nothing would check it -- add review-acceptance, or drop the key")
@@ -1074,7 +1088,7 @@ func settleDecisions(sum *model.RunSummary) {
 // waiting for it.
 func (o *Orchestrator) reportLeftOpen(sum *model.RunSummary) {
 	for _, it := range sum.OpenDecisions() {
-		o.logf("needs your decision: %s (%s) %s %s: %s", it.ID, it.SeverityNow(), it.Loc(), flattenField(it.Title), flattenField(it.VerdictDetail))
+		o.logf("needs your decision: %s (%s) %s %s: %s", it.ID, sum.SeverityOf(it), it.Loc(), flattenField(it.Title), flattenField(it.VerdictDetail))
 	}
 	if left := sum.NotFixedBelowFloor(); len(left) > 0 {
 		o.logf("%d issue(s) below loop.fix_at (%s) were not fixed; the summary lists them", len(left), sum.FixAt)
@@ -3447,8 +3461,10 @@ func (o *Orchestrator) finalizeRound(rec *model.RoundRecord, round int, sum *mod
 	}
 	// A round the coder left to a person rejected nothing, so "all-rejected" would be
 	// false. When what is left holds the run up, settleDecisions names it; when it is
-	// below the floor, the next round decides whether the work is clean.
-	if rec.Undecided > 0 && !sum.WaitsForDecision() {
+	// below the floor, the next round decides whether the work is clean. One rejection
+	// is enough to end the run here, as it would without the decision beside it: going
+	// on could turn it into a clean exit.
+	if rec.Undecided > 0 && rec.Rejected == 0 && !sum.WaitsForDecision() {
 		o.logf("round %d: nothing committed; %d issue(s) wait for your decision, all below loop.fix_at (%s); continuing", round, rec.Undecided, o.cfg.Loop.FixAt)
 		return false, nil
 	}
@@ -5271,12 +5287,15 @@ func (o *Orchestrator) fixVerification(ctx context.Context, rec *model.RoundReco
 	// A failed or unparseable correction attempt is not fatal here: the caller
 	// re-verifies regardless, and the gate -- not the coder's self-report -- decides
 	// whether the round proceeds.
-	switch {
-	case res.Err != nil:
+	if res.Err != nil {
 		o.logf("round %d: verification-correction attempt failed: %v", rec.Round, res.Err)
-	case parseErr != nil:
+	} else if parseErr != nil {
 		o.logf("round %d: verification-correction output was unparseable: %v", rec.Round, parseErr)
-	default:
+	}
+	// An answer that parsed counts even from a session that then exited nonzero: the
+	// gate can pass on the edits it made, and the fix would be committed over the
+	// coder's own word that it is not one.
+	if parseErr == nil {
 		o.takeCorrectionDecision(rec, fixed.ID, out.Results)
 	}
 	return o.reclaimCoderCommits(ctx, rec.Round, lens, mark)

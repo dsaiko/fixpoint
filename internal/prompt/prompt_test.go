@@ -1048,3 +1048,31 @@ func TestHistoryExplainsAWithheldVerdictOnlyWhenOneIsThere(t *testing.T) {
 		t.Errorf("history does not explain NEEDS_DECISION:\n%s", h)
 	}
 }
+
+// Refusing the input that causes a defect is how a path traversal or an injection is
+// fixed. Only a limit on input that is legitimate today is somebody else's decision.
+func TestRefusingMaliciousInputIsAnOrdinaryFix(t *testing.T) {
+	src, err := os.ReadFile("../../config/prompts/fix.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{"fix.md": string(src), "the contract": FixContractFor(true)} {
+		text = strings.Join(strings.Fields(text), " ")
+		for _, want := range []string{"that is legitimate today", "malicious or malformed input that causes the defect is a normal fix"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s lacks %q", name, want)
+			}
+		}
+	}
+}
+
+func TestHistoryLetsAWorseDecisionBeReportedAgain(t *testing.T) {
+	h := FormatHistory([]model.RoundRecord{{Round: 1, Findings: []model.Finding{
+		{ID: "f1", Title: "t", Severity: "medium", Verdict: model.VerdictNeedsDecision},
+	}}})
+	for _, want := range []string{"NEEDS_DECISION (medium)", "waiting for a person -- report one again only if it is more severe than stated"} {
+		if !strings.Contains(h, want) {
+			t.Errorf("history lacks %q:\n%s", want, h)
+		}
+	}
+}
